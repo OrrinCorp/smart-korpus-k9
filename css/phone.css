@@ -130,9 +130,7 @@ body.ph .panel-body svg { max-width: none; }
 body.ph .cabinet-svg, body.ph .line-tree { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 body.ph .chart svg, body.ph .stack-chart svg, body.ph .ppl-chart svg { max-width: 100%; height: auto; }
 
-/* Демо-тур і спливні — над шторкою */
-body.ph .tour { left: 8px; right: 8px; width: auto; transform: none; bottom: calc(var(--sh, 66px) + 8px); max-height: 38vh; overflow-y: auto; z-index: 50; }
-body.ph.sh-full .tour { bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
+/* Спливні — над шторкою */
 body.ph .viewer-tip { display: none !important; }
 
 
@@ -167,8 +165,7 @@ body.ph .rm-side { min-height: 0; overflow-y: auto; overscroll-behavior: contain
   body.ph .vbtn { height: 26px; width: 36px; }
   body.ph.lg-open .v-legend { left: calc(var(--g) + 50px); right: calc(var(--sh, 240px) + var(--g)); top: calc(var(--g) * 2 + var(--tb)); }
   body.ph .v-devpop { left: calc(var(--g) + 50px); right: calc(var(--sh, 240px) + var(--g)); top: calc(var(--top-real, 44px) + var(--g) * 2 + var(--tb)); }
-  body.ph .tour { left: 8px; right: calc(var(--sh, 240px) + 8px); bottom: 8px; }
-  body.ph .map-search-w:focus-within { right: calc(var(--sh, 240px) + var(--g)); }
+    body.ph .map-search-w:focus-within { right: calc(var(--sh, 240px) + var(--g)); }
   body.ph .rm-body { grid-template-columns: minmax(0, 1fr) minmax(0, 42%) !important; grid-template-rows: minmax(0, 1fr) !important; }
   body.ph .rm-side { border-top: none; border-left: 1px solid var(--line); }
 }

@@ -322,3 +322,26 @@ table.t tr.warn-row td { background: color-mix(in srgb, var(--warn) 9%, transpar
 .np-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px 10px; }
 .np-grid label { display: flex; flex-direction: column; gap: 2px; color: var(--muted); }
 .np-grid input { font: inherit; color: var(--text); }
+
+/* Логотип команди «Ша-Пі-То» (шапка, меню) */
+img.logo { display: block; object-fit: cover; padding: 0; background: #000 !important; box-shadow: 0 0 0 1px rgba(167, 139, 250, .45); }
+/* Екран завантаження */
+.boot { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  background: radial-gradient(circle at 50% 40%, #1a1326 0%, #07070b 70%); color: #e9e3ff; transition: opacity .45s ease, visibility .45s; }
+.boot img { width: min(220px, 52vw); height: auto; border-radius: 28px; box-shadow: 0 0 0 2px rgba(167, 139, 250, .5), 0 18px 60px rgba(124, 58, 237, .35); }
+.boot-t { font-size: 20px; font-weight: 800; letter-spacing: .02em; margin-top: 8px; }
+.boot-s { font-size: 13px; color: #b9a8ee; }
+.boot-bar { width: 180px; height: 4px; border-radius: 4px; background: rgba(167, 139, 250, .2); overflow: hidden; margin-top: 6px; }
+.boot-bar i { display: block; width: 40%; height: 100%; background: #a78bfa; border-radius: 4px; animation: bootbar 1.1s ease-in-out infinite; }
+@keyframes bootbar { 0% { transform: translateX(-110%); } 100% { transform: translateX(280%); } }
+.boot.done { opacity: 0; visibility: hidden; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .boot-bar i { animation: none; width: 100%; } }
+.drawer-h img.logo { width: 44px; height: 44px; border-radius: 12px; }
+
+/* Кошторис: смуги структури витрат */
+.bud-bars { display: grid; gap: 6px; margin: 6px 0; }
+.bud-bar { display: grid; grid-template-columns: minmax(120px, 1.1fr) 2fr auto; gap: 8px; align-items: center; font-size: 12px; }
+.bud-bar .bb-t { height: 10px; background: var(--panel-2); border-radius: 5px; overflow: hidden; }
+.bud-bar .bb-t i { display: block; height: 100%; background: var(--accent); border-radius: 5px; }
+.bud-bar .bb-v { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 520px) { .bud-bar { grid-template-columns: 1fr auto; } .bud-bar .bb-t { grid-column: 1 / -1; grid-row: 2; } }

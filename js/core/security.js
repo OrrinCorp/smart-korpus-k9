@@ -39,6 +39,8 @@ SK.security = (function () {
     power:         { name: 'Живлення: перехід на резерв', sev: 'serious' },
     power_crit:    { name: 'Живлення: критичний стан', sev: 'critical' },
     power_ok:      { name: 'Живлення: мережу відновлено', sev: 'info' },
+    net_down:      { name: 'Інтернет: обрив каналу', sev: 'serious' },
+    net_ok:        { name: 'Інтернет: канал відновлено', sev: 'info' },
     co2:           { name: 'Високий рівень CO₂', sev: 'info' },
     service:       { name: 'Потрібне обслуговування', sev: 'info' }
   };
@@ -183,6 +185,63 @@ SK.security = (function () {
     });
     return n;
   }
+  /* ---------- Автоматичне закриття сповіщень ----------
+   * Якщо проблема зникла, сповіщення закривається саме (статус «Закрита», «Система (усунуто)») — підтвердження
+   * адміністратором не потрібне. Підтвердження потрібне, лише поки проблема триває.
+   * Для подій зі станом (ref) умову перевіряє сама модель; для подій датчиків — датчик повертається в норму через min хв. */
+  function isOn(ref) {
+    var st = SK.store.state, S = st.sim || {}, m = /^([a-z]+):(.*)$/.exec(ref || ''), n = SK.store.clock.now();
+    if (ref === 'grid') return SK.power && SK.power.isOutage(n);
+    if (!m) return null;
+    var k = m[1], id = m[2], cab = S.cab && S.cab[id] || {};
+    switch (k) {
+      case 'dev': return !!(st.faults || {})[id];
+      case 'ctrl': return !!(S.ctrl || {})[id];
+      case 'feed': return !!cab.feedLost;
+      case 'ups': return !!cab.upsFault;
+      case 'link': return !!cab.linkLost;
+      case 'poe': return SK.power ? !SK.power.cabState(id, n).poe : null;
+      case 'batt': return SK.power ? !SK.power.cabState(id, n).feedOk : null;
+      case 'off': return SK.power ? !SK.power.cabState(id, n).online : null;
+      case 'pow': return !!((st.power || {}).faults || {})[id];
+      case 'isp': return id === '1' ? (st.netScenario || 'normal') !== 'normal' : st.netScenario === 'isp12';
+      case 'energy': return SK.energy ? SK.energy.power(n).total / 1000 > st.settings.energyThresholdKw : null;
+    }
+    return null;
+  }
+  var AUTO = {     // тип → [хвилин до повернення датчика в норму, текст]
+    door_forced: [2, 'двері зачинено (геркон у нормі)'],
+    alarm: [5, 'руху немає, зона знову під охороною'],
+    leak: [10, 'датчик протікання сухий'],
+    vape: [5, 'повітря чисте'],
+    smoke_door: [3, 'двері зачинено доводчиком'],
+    access_denied: [5, 'повторних спроб немає'],
+    access_repeat: [15, 'повторних спроб немає'],
+    sensor_fault: [10, 'датчик знову відповідає'],
+    command_fail: [0, 'зв’язок із пристроєм відновлено']
+  };
+  function autoResolve(date) {
+    date = date || SK.store.clock.now();
+    var t = date.getTime(), st = SK.store.state, n = 0;
+    st.events.forEach(function (e) {
+      if (e.status === 'closed') return;
+      var why = null, on = e.ref ? isOn(e.ref) : null;
+      if (on === false) why = 'проблему усунуто';
+      else if (on === null && AUTO[e.type] && t - e.ts >= AUTO[e.type][0] * 60000) {
+        if (e.type === 'command_fail') {
+          var bad = e.room && SK.devicesI3 ? SK.devicesI3.roomDevices(e.room).some(function (d) { var x = SK.faults.deviceIssue(d, date); return x && x.cause !== 'dev'; }) : false;
+          if (bad || (SK.power && SK.power.state(date).serverDown)) return;
+        }
+        if (e.type === 'sensor_fault' && e.room) delete st.faults['T-' + e.room];
+        if (e.type === 'smoke_door' && e.room) delete st.faults['SMKDOOR-' + e.room];
+        if (e.type === 'door_forced' && e.room && doorMode('D-' + e.room) === 'open') st.doors['D-' + e.room] = 'auto';
+        why = AUTO[e.type][1];
+      }
+      if (why) { e.status = 'closed'; e.by = 'Система (усунуто)'; e.at = t; e.resolved = why; e.auto = true; n++; }
+    });
+    if (n) SK.store.save();
+    return n;
+  }
   function active() { return SK.store.state.events.filter(function (e) { return e.status !== 'closed'; }); }
   function roomAlarm(roomId) {
     var ev = SK.store.state.events;
@@ -255,5 +314,5 @@ SK.security = (function () {
   return { ROLES: ROLES, can: can, TYPES: TYPES, SEV: SEV, STATUS: STATUS,
     doors: doors, door: function (id) { return doorById[id]; }, doorState: doorState, doorMode: doorMode, setDoor: setDoor,
     ZONES: ZONES, GROUPS: GROUPS, users: users, user: user, check: check, attempt: attempt, enroll: enroll, revoke: revoke, block: block, addUser: addUser,
-    addEvent: addEvent, resolve: resolve, setStatus: setStatus, active: active, roomAlarm: roomAlarm, TESTS: TESTS, systems: systems, toCSV: toCSV };
+    addEvent: addEvent, resolve: resolve, autoResolve: autoResolve, isOn: isOn, AUTO: AUTO, setStatus: setStatus, active: active, roomAlarm: roomAlarm, TESTS: TESTS, systems: systems, toCSV: toCSV };
 })();

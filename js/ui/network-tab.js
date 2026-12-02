@@ -44,9 +44,13 @@ SK.netTab = (function () {
       kpi('2 × 4G/5G', 'модеми Київстар + Vodafone, ≈ ' + M(z.lte.dl) + ' вниз') + '</div>';
 
     /* ---- Стан каналів ---- */
-    h += '<h3>Канали Інтернету</h3><div class="net-links">' + linkCard('Ввід 1 · Vega Telecom', 'основна оптика, західний фасад', M(z.main), cur === 'normal' ? 'active' : 'down') +
-      linkCard('Ввід 2 · Датагруп-Volia', 'друга оптика, південна траса', M(z.second), cur === 'isp1' ? 'active' : cur === 'isp12' ? 'down' : 'standby') +
-      linkCard('2 × UniFi 5G Max', 'Київстар + Vodafone (зараз 4G)', '≈ ' + M(z.lte.dl) + ' / ' + M(z.lte.ul), cur === 'isp12' ? 'active' : 'standby') + '</div>' +
+    var ef = SK.netlink.effective(n), stOf = function (k) { return !ef.internet || !ef.up[k] ? 'down' : ef.via === k ? 'active' : 'standby'; };
+    var cxN = SK.faults.ctx(n);
+    if (!ef.internet) h += '<div class="alert bad" style="margin-top:8px"><b>Інтернету в корпусі немає:</b> ' + esc(ef.why) + '. Контролери працюють локально, дані накопичуються в них.</div>';
+    else if (ef.via !== 'isp1' || ef.lteF < 1) h += '<div class="alert warn" style="margin-top:8px"><b>Корпус на резервному каналі:</b> ' + esc(ef.name) + ' · ' + M(ef.dl) + ' / ' + M(ef.ul) + (ef.why ? '. ' + esc(ef.why) : '') + '.</div>';
+    h += '<h3>Канали Інтернету</h3><div class="net-links">' + linkCard('Ввід 1 · Vega Telecom', 'основна оптика, західний фасад', M(z.main), stOf('isp1')) +
+      linkCard('Ввід 2 · Датагруп-Volia', 'друга оптика, південна траса', M(z.second), stOf('isp2')) +
+      linkCard('2 × UniFi 5G Max', 'Київстар + Vodafone (зараз 4G)' + (ef.lteF < 1 ? ', базові станції без світла' : ''), '≈ ' + M(z.lte.dl * ef.lteF) + ' / ' + M(z.lte.ul * ef.lteF), stOf('lte')) + '</div>' +
       '<div class="small muted">Перемикання — шлюз UniFi Gateway Enterprise (режим резервування: працює основний, при обриві — наступний за пріоритетом). ' +
       'Обидва оптичні вводи заходять у серверну А-002 різними трасами, щоб одне пошкодження не обірвало обидва.</div>';
     if (SEC.can('scenario')) {
@@ -154,44 +158,30 @@ SK.netTab = (function () {
       '<h4 style="margin:10px 0 4px">Вихідні дані' + (canEd ? ' (можна змінити — підставте SLA з договорів)' : '') + '</h4><div class="np-grid small">' +
       '<label>Ввід 1 · Vega, K, %' + inp('k1', 0.01) + '</label><label>Ввід 2 · Датагруп, K, %' + inp('k2', 0.01) + '</label><label>Один модем 4G, K, %' + inp('klte', 0.1) + '</label>' +
       '<label>Шлюз, MTBF, год' + inp('mtbfGw', 10000, 96) + '</label><label>Ядро, MTBF, год' + inp('mtbfCore', 10000, 96) + '</label><label>Комутатор шафи, MTBF, год' + inp('mtbfSw', 10000, 96) + '</label>' +
-      '<label>Час заміни (MTTR), год' + inp('mttr', 1) + '</label></div>' +
+      '<label>Час заміни (MTTR), год' + inp('mttr', 1) + '</label></div>' + (canEd ? '<button class="btn small" id="npReset" style="margin-top:6px">Повернути типові значення</button>' : '') +
       '<div class="small muted">K шлюзу ' + kfmt(R.Kgw) + ', ядра ' + kfmt(R.Kcore) + ', комутатора шафи ' + kfmt(R.Ksw) + '. Типові значення: SLA оптики 99,5 %, мобільний канал 98 % (відключення світла на базових станціях), ' +
       'MTTR 4 год — запасні шлюз, ядро й комутатор лежать у серверній. Припущення: аварії каналів незалежні (тому вводи йдуть різними трасами від різних провайдерів).</div></details>';
 
-    /* ---- Кошторис ---- */
-    var C = NP.cost(), uah = function (v) { return U.fmt(Math.round(v), 0) + ' грн'; };
-    h += '<details class="sec" data-key="nt-cost"><summary><h3>Кошторис мережевої частини</h3></summary>' +
-      '<div class="kpis" style="margin-top:6px">' + kpi(uah(C.capex), 'обладнання, кабель і монтаж (разово)', 'var(--accent)') + kpi(uah(C.month), 'зв’язок щомісяця') + kpi(uah(C.firstYear), 'перший рік разом') + '</div>' +
-      '<div class="tw"><table class="t"><thead><tr><th>Позиція</th><th style="text-align:right">К-сть</th><th style="text-align:right">Ціна, грн</th><th style="text-align:right">Сума, грн</th></tr></thead><tbody>' +
-      C.items.map(function (x) {
-        return '<tr><td class="small">' + esc(x.name) + '<div class="muted">' + (x.src ? '<a href="' + esc(x.src) + '" target="_blank" rel="noopener">' + esc(x.how) + ' ↗</a>' : '<span class="src-ref">' + esc(x.how) + '</span>') + '</div></td>' +
-          '<td class="small" style="text-align:right">' + x.q + '</td><td class="small" style="text-align:right">' + U.fmt(Math.round(x.u), 0) + '</td><td class="small" style="text-align:right">' + U.fmt(Math.round(x.sum), 0) + '</td></tr>';
-      }).join('') +
-      '<tr><td class="small"><b>Обладнання й кабель</b></td><td></td><td></td><td class="small" style="text-align:right"><b>' + U.fmt(Math.round(C.equipment), 0) + '</b></td></tr>' +
-      '<tr><td class="small">Монтаж і пусконалагодження, ' + C.p.mount + ' %</td><td></td><td></td><td class="small" style="text-align:right">' + U.fmt(Math.round(C.mount), 0) + '</td></tr>' +
-      '<tr><td class="small"><b>Разом разово (CAPEX)</b></td><td></td><td></td><td class="small" style="text-align:right"><b>' + U.fmt(Math.round(C.capex), 0) + '</b></td></tr></tbody></table></div>' +
-      '<h4 style="margin:10px 0 4px">Щомісячні платежі</h4><table class="t"><tbody>' + C.opex.map(function (x) {
-        return '<tr><td class="small">' + esc(x.name) + '<div class="muted"><span class="src-ref">оцінка</span> ' + esc(x.how) + '</div></td><td class="small" style="text-align:right">' + uah(x.m) + '</td></tr>';
-      }).join('') + '<tr><td class="small"><b>Разом на місяць / на рік</b></td><td class="small" style="text-align:right"><b>' + uah(C.month) + '</b><div class="muted">' + uah(C.year) + '</div></td></tr></tbody></table>' +
-      '<h4 style="margin:10px 0 4px">Параметри' + (canEd ? ' (можна змінити)' : '') + '</h4><div class="np-grid small">' +
-      '<label>Курс, грн за $' + inp('usd', 0.1) + '</label><label>Націнка до цін Ubiquiti, ×' + inp('imp', 0.05) + '</label><label>Монтаж, %' + inp('mount', 1) + '</label>' +
-      '<label>Ввід 1, грн/міс за Гбіт/с' + inp('isp1Gb', 500, 96) + '</label><label>Ввід 2, грн/міс за Гбіт/с' + inp('isp2Gb', 500, 96) + '</label><label>SIM модема, грн/міс' + inp('sim', 50) + '</label></div>' +
-      (canEd ? '<button class="btn small" id="npReset" style="margin-top:6px">Повернути типові значення</button>' : '') +
-      '<div class="small muted" style="margin-top:6px">Кількості — з моделі корпусу (реєстр пристроїв, кабельні траси з запасом). Ціни Ubiquiti — магазин виробника в США, перераховані за курсом ' +
-      '<a href="' + esc(C.SRC.rate) + '" target="_blank" rel="noopener">≈ ' + C.p.usd + ' грн/$ ↗</a> з націнкою × ' + C.p.imp + ' (ПДВ і доставка). ' +
-      'Абонплата за гарантовану смугу — оцінка: публічних цін на канали 2–3 Гбіт/с немає, бізнес-тарифи провайдерів починаються від 1 000–7 500 грн/міс ' +
-      '(<a href="' + esc(C.SRC.isp) + '" target="_blank" rel="noopener">приклад ↗</a>); точні суми — з комерційних пропозицій Vega і Датагруп. Шафи, ДБЖ і електроживлення — у розділі «Живлення», сюди не входять.</div></details>';
+    /* ---- Кошторис мережі перенесено в окремий розділ «Кошторис» ---- */
+    h += '<div class="note">Вартість мережевого обладнання, кабелів і щомісячна абонплата — у розділі <a href="#" id="ntBudget"><b>Кошторис</b></a> разом з усім проєктом.</div>';
 
     /* ---- Локальна мережа ---- */
     var L = N.lan(date);
     h += '<details class="sec" data-key="nt-lan"><summary><h3>Локальна мережа: шафи поверхів</h3></summary><table class="t"><thead><tr><th>Шафа</th><th>PoE-комутатори (порти · PoE)</th><th style="text-align:right">Пік аплінку</th></tr></thead><tbody>' +
       L.cabinets.map(function (c) {
-        return '<tr><td><b>' + esc(c.cab) + '</b><div class="small muted">' + c.aps + ' Wi-Fi · ' + c.cams + ' камер</div></td><td class="small">' + c.switches.map(function (s) {
+        var cs = cxN.cab[c.cab], dead = DEV.devices.filter(function (d) { return d.cabinet === c.cab && SK.faults.poeInst(d) && SK.faults.unpowered(d, cxN); }).length;
+        return '<tr><td><b>' + esc(c.cab) + '</b><div class="small muted">' + c.aps + ' Wi-Fi · ' + c.cams + ' камер</div>' +
+          (cs && cs.poeSw && (!cs.poe || cs.poeFailed) ? '<div class="small" style="color:var(--bad)">' + (!cs.poe ? 'PoE без 230 В' : 'відмова комутатора') + ' · offline ' + dead + ' пристр.</div>' : '') + '</td><td class="small">' + c.switches.map(function (s) {
           var bad = s.poeW > L.budgetW * 0.8;
           return '<span style="white-space:nowrap' + (bad ? ';color:var(--warn)' : '') + '">' + s.ports + ' портів · ' + s.poeW + ' з ' + L.budgetW + ' Вт</span>';
         }).join('<br>') + '</td><td class="small" style="text-align:right">' + M(c.peakMbps) + '<div class="muted">' + U.fmt(c.peakMbps / c.uplink * 100, 1) + ' % з 10G</div></td></tr>';
       }).join('') + '</tbody></table><div class="small muted">Комутатори шаф — UniFi Pro Max 24 PoE (бюджет PoE 400 Вт, 2 × 10G SFP+), аплінк — оптика OM3 10G до ядра ' +
       'UniFi Hi-Capacity Aggregation (28 × 10G). Комп’ютерні класи мають власні комутатори Pro Max 48 з окремим 10G-аплінком. Телеметрія датчиків (MQTT) і відео камер — лише в LAN.</div>' +
+      (function () {
+        var cams = DEV.devices.filter(function (d) { return d.kind === 'camera'; }), off = cams.filter(function (d) { return SK.faults.deviceIssue(d, n, cxN); }).length;
+        var nv = DEV.devices.filter(function (d) { return d.kind === 'nvr'; })[0], nvBad = nv && SK.faults.deviceIssue(nv, n, cxN);
+        return off || nvBad ? '<div class="alert ' + (nvBad ? 'bad' : 'warn') + '">Відеоспостереження: ' + (nvBad ? 'відеореєстратор вимкнено — запис не ведеться' : (cams.length - off) + ' з ' + cams.length + ' камер пишуть, ' + off + ' без живлення чи зв’язку') + '.</div>' : '';
+      })() +
       '<div class="small" style="margin-top:6px">Відео: ' + L.nvr.cams + ' камер × ' + A.camMbps + ' Мбіт/с = <b>' + M(L.nvr.mbps) + '</b> на відеореєстратор (вхідний потік до ' + L.nvr.cap + ' Мбіт/с — запас ' +
       Math.round((1 - L.nvr.mbps / L.nvr.cap) * 100) + ' %); в Інтернет не виходить.</div>' +
       '<h4 style="margin:10px 0 4px">Найнавантаженіші точки Wi-Fi в аудиторіях</h4><table class="t"><tbody>' + L.aps.slice(0, 8).map(function (a) {
@@ -234,6 +224,7 @@ SK.netTab = (function () {
     $('#ntView', p).onchange = function (e) { st.view = e.target.value; D().renderPanel(); };
     var td = $('#ntToday', p); if (td) td.onclick = function () { st.date = ''; D().renderPanel(); };
     p.onclick = function (e) {
+      if (e.target.closest('#ntBudget')) { e.preventDefault(); D().setTab('budget'); return; }
       var b = e.target.closest('button'); if (!b) return;
       if (b.dataset.netSc) {
         SK.netlink.set(b.dataset.netSc);
@@ -242,7 +233,7 @@ SK.netTab = (function () {
         D().renderPanel();
       }
       if (b.id === 'netShow') showOnMap();
-      if (b.id === 'npReset') { SK.netplan.reset(); U.toast('Параметри надійності й кошторису — типові'); D().renderPanel(); }
+      if (b.id === 'npReset') { SK.netplan.reset(['k1', 'k2', 'klte', 'mtbfGw', 'mtbfCore', 'mtbfSw', 'mttr']); U.toast('Параметри надійності — типові'); D().renderPanel(); }
     };
   }
   function showOnMap() {
@@ -250,8 +241,8 @@ SK.netTab = (function () {
     if (!v || !v.setFocus) return;
     v.setFloor(0);
     v.setFocus({ rooms: ['А-002'], floor: 0, devices: DEV.devices.filter(function (d) { return /^(ont|gateway|modem5g|core)$/.test(d.kind); }),
-      paths: W.isp.map(function (x, i) { return { pts: x.pts, color: i ? 0xc084fc : 0xf59e0b }; }),
-      marks: W.isp.map(function (x) { return { x: x.pts[0].x, y: x.pts[0].y, z: 1.2, text: x.id + ' · ' + x.len + ' м' }; }) });
+      paths: W.isp.map(function (x, i) { var ef = SK.netlink.effective(); return { pts: x.pts, color: !ef.up[i ? 'isp2' : 'isp1'] ? 0xef4444 : i ? 0xc084fc : 0xf59e0b }; }),
+      marks: W.isp.map(function (x, i) { var ef = SK.netlink.effective(); return { x: x.pts[0].x, y: x.pts[0].y, z: 1.2, text: (i ? 'Датагруп-Volia' : 'Vega Telecom') + ' · ' + x.len + ' м' + (ef.up[i ? 'isp2' : 'isp1'] ? '' : ' · ОБРИВ') }; }) });
   }
   function linkCard(t, s, cap, state) {
     var nm = { active: 'працює', standby: 'у резерві', down: 'недоступний' }[state];

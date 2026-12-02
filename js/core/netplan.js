@@ -20,7 +20,13 @@ SK.netplan = (function () {
     imp: 1.30,          // ціна в Україні до ціни магазину Ubiquiti (ПДВ 20 % + доставка й розмитнення ≈ 10 %)
     mount: 25,          // монтаж і пусконалагодження, % від обладнання
     isp1Gb: 7500, isp2Gb: 7500,   // грн/міс за 1 Гбіт/с гарантованої смуги (оцінка до комерційних пропозицій)
-    sim: 500            // грн/міс, бізнес-тариф SIM для модема
+    sim: 500,           // грн/міс, бізнес-тариф SIM для модема
+    eur: 51.5,          // грн за 1 EUR (комерційний курс, листопад 2026)
+    impEU: 1.10,        // ціна в Україні до роздрібної ціни ЄС з ПДВ (доставка й розмитнення)
+    kwh: 10,            // грн/кВт·год для бюджетної установи (оцінка; граничний ринковий кеп 15 грн)
+    diesel: 101,        // грн/л дизпалива (листопад 2026)
+    outH: 150,          // годин роботи ДГУ на рік під час відключень (оцінка)
+    maint: 3            // % вартості обладнання на рік — сервісне обслуговування
   };
   function P() {
     var st = SK.store && SK.store.state, s = st && st.netPlan || {}, o = {};
@@ -33,7 +39,7 @@ SK.netplan = (function () {
     if (v === null || v === '' || !isFinite(+v)) delete st.netPlan[k]; else st.netPlan[k] = +v;
     SK.store.save();
   }
-  function reset() { SK.store.state.netPlan = {}; SK.store.save(); }
+  function reset(keys) { var st = SK.store.state; if (!keys) st.netPlan = {}; else keys.forEach(function (k) { if (st.netPlan) delete st.netPlan[k]; }); SK.store.save(); }
 
   /* ---------- Кількості з моделі ---------- */
   function counts() {
@@ -182,11 +188,11 @@ SK.netplan = (function () {
       { g: 'Обладнання', name: 'Модеми UniFi 5G Max', q: n(c, 'modem5g'), u: usd(399), src: SRC.u5g, how: '$399' },
       { g: 'Обладнання', name: 'Модулі SFP+ 10G багатомодові (аплінки шаф і класів, по 2 на лінію)', q: nSfp, u: usd(20), src: SRC.agg, how: '$20' },
       { g: 'Обладнання', name: 'Модулі SFP+ 10G одномодові (оптичні вводи на шлюзі)', q: 2, u: usd(86), src: SRC.agg, how: '$86' },
-      { g: 'Обладнання', name: 'Відеореєстратор Hikvision DS-7732NXI-K4', q: n(c, 'nvr'), u: usd(318.73), src: SRC.nvr, how: '$318,73' },
-      { g: 'Обладнання', name: 'Жорсткі диски для відеореєстратора, 8 ТБ', q: 4, u: 9000, src: null, how: 'оцінка' },
-      { g: 'Обладнання', name: 'IP-камери Hikvision DS-2CD2143G2-I, 4 Мп', q: n(c, 'camera'), u: 5927, src: SRC.cam, how: '5 927 грн' },
-      { g: 'Кабель', name: 'Кабель U/UTP cat.6, мідь, LSZH (бухта 305 м), за трасами: ' + utpM + ' м', q: Math.ceil(utpM / 305), u: 10801, src: SRC.utp, how: '10 801 грн / 305 м' },
-      { g: 'Кабель', name: 'Оптика OM3 (аплінки шаф), за трасами: ' + omM + ' м', q: omM, u: 25, src: null, how: 'оцінка, грн/м' }
+      { g: 'Обладнання', cat: 'video', name: 'Відеореєстратор Hikvision DS-7732NXI-K4', q: n(c, 'nvr'), u: usd(318.73), src: SRC.nvr, how: '$318,73' },
+      { g: 'Обладнання', cat: 'video', name: 'Жорсткі диски для відеореєстратора, 8 ТБ', q: 4, u: 9000, src: null, how: 'оцінка' },
+      { g: 'Обладнання', cat: 'video', name: 'IP-камери Hikvision DS-2CD2143G2-I, 4 Мп', q: n(c, 'camera'), u: 5927, src: SRC.cam, how: '5 927 грн' },
+      { g: 'Кабель', cat: 'cable', name: 'Кабель U/UTP cat.6, мідь, LSZH (бухта 305 м), за трасами: ' + utpM + ' м', q: Math.ceil(utpM / 305), u: 10801, src: SRC.utp, how: '10 801 грн / 305 м' },
+      { g: 'Кабель', cat: 'cable', name: 'Оптика OM3 (аплінки шаф), за трасами: ' + omM + ' м', q: omM, u: 25, src: null, how: 'оцінка, грн/м' }
     ];
     items.forEach(function (x) { x.sum = x.q * x.u; });
     var eqSum = items.reduce(function (a, x) { return a + x.sum; }, 0);

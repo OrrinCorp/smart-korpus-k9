@@ -166,7 +166,7 @@ SK.devpower = (function () {
       }
     });
 
-    var load = Math.min(1, people / 900);
+    var load = Math.min(1, people / 900), cx = SK.faults ? SK.faults.ctx(date) : null;
     entries.forEach(function (e) {
       var d = e.dev; if (!d || ROOM_KINDS[d.kind] && d.room) return;
       var P = PASSPORT[d.kind], w = 0;
@@ -182,6 +182,9 @@ SK.devpower = (function () {
         case 'cabinet':
           var cab = REG.cabinet(d.label) || REG.cabinet(d.cabinet), insts = SK.wiring ? SK.wiring.instances(cab ? cab.id : d.cabinet) : [];
           var nCtl = insts.filter(function (i) { return i.model.indexOf('Atom') === 0; }).length, poe = insts.filter(function (i) { return i.model.indexOf('PoE') >= 0; }).length;
+          var cs = cx && cab ? cx.cab[cab.id] : null;
+          if (cs && !cs.feedOk) { w = 0; break; }      // шафа на власній батареї — з мережі не споживає, PoE вимкнено
+          if (cs) poe = Math.max(0, poe - cs.poeFailed);
           w = (nCtl * CTRL_TYP + poe * POE_SW + insts.filter(function (i) { return i.model.indexOf('доступу') >= 0; }).length * 9) * 1.1;
           break;
         case 'upsc': w = null; break;          // рахується наприкінці від навантаження категорії I
@@ -190,6 +193,7 @@ SK.devpower = (function () {
       if (w == null) return;
       if (SK.control && SK.control.isOff && SK.control.isOff(d)) w = P.stby || 0;
       if (outage && (d.kind === 'signage' || d.kind === 'bench')) w = 0;
+      if (cx && d.kind !== 'cabinet' && SK.faults.unpowered(d, cx)) w = 0;     // знеструмлена шафа, немає PoE, вимкнена інфраструктура
       out[e.i] = w;
     });
     /* Втрати центрального ДБЖ: 150 Вт + 4 % від категорії I (сервер, ядро, диспетчерська, шафи) */
@@ -215,7 +219,7 @@ SK.devpower = (function () {
   function stateKey(date) {
     var st = SK.store.state;
     return U.dateKey(date) + '|' + JSON.stringify(st.settings.automation) + '|' + st.bookings.length + '|' + st.customLessons.length + '|' + st.removedLessons.length +
-      '|' + JSON.stringify(st.power.outages) + '|' + JSON.stringify(st.scenarioCfg || 0).length + '|' + JSON.stringify(st.manualOff || st.control || 0).length;
+      '|' + JSON.stringify(st.power.outages) + '|' + JSON.stringify(st.power.faults || 0) + '|' + JSON.stringify(st.sim || 0) + '|' + Object.keys(st.faults || {}).join(',') + '|' + (st.netScenario || '') + '|' + JSON.stringify(st.scenarioCfg || 0).length + '|' + JSON.stringify(st.manualOff || st.control || 0).length;
   }
   function day(date) {
     var key = stateKey(date);

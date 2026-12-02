@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-тести — Розумний корпус К9</title>
+<style>
+  :root { --bg: #0f1419; --panel: #161d24; --line: #26313b; --fg: #e6edf3; --muted: #8b98a5; --good: #3ecf8e; --bad: #f05252; --warn: #f2c94c; --accent: #22d3ee; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--fg); }
+  header { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  header h1 { font-size: 17px; margin: 0 12px 0 0; }
+  button { font: inherit; background: #1f2a33; color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button.primary { background: var(--accent); color: #062a30; border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  label.g { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); }
+  #sum { margin-left: auto; font-weight: 600; }
+  .wrap { display: grid; grid-template-columns: minmax(380px, 1fr) auto; gap: 12px; padding: 12px; align-items: start; }
+  #log { min-width: 0; }
+  .grp { margin: 10px 0 4px; color: var(--muted); text-transform: uppercase; font-size: 12px; letter-spacing: .05em; }
+  .t { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 6px 10px; margin: 4px 0; background: var(--panel); }
+  .t.ok { border-left-color: var(--good); } .t.fail { border-left-color: var(--bad); } .t.run { border-left-color: var(--accent); }
+  .t .n { font-weight: 600; } .t .d { color: var(--muted); font-size: 12px; white-space: pre-wrap; } .t .e { color: var(--bad); font-size: 12px; white-space: pre-wrap; }
+  .t .ms { float: right; color: var(--muted); font-size: 12px; }
+  .frame { position: sticky; top: 64px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #000; }
+  .frame .cap { font-size: 12px; color: var(--muted); padding: 4px 8px; background: var(--panel); }
+  iframe { border: 0; display: block; background: #fff; }
+  .note { color: var(--muted); font-size: 12px; padding: 0 16px 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>UI-тести панелі «Розумний корпус К9»</h1>
+  <button class="primary" id="run">Запустити всі</button>
+  <label class="g"><input type="checkbox" data-g="boot" checked>запуск</label>
+  <label class="g"><input type="checkbox" data-g="shell" checked>шапка й карта</label>
+  <label class="g"><input type="checkbox" data-g="tabs" checked>усі вкладки × 3 ролі</label>
+  <label class="g"><input type="checkbox" data-g="chains" checked>ланцюжки несправностей</label>
+  <label class="g"><input type="checkbox" data-g="phone" checked>телефон</label>
+  <span id="sum">—</span>
+</header>
+<div class="note">Сторінка відкриває панель у вікні праворуч і сама натискає кнопки, перемикає ролі, вкладки, поверхи, режими карти й імітації несправностей,
+  перевіряючи результат і відсутність помилок JavaScript. Ваші демо-дані зберігаються й повертаються після тестів; завантаження файлів (CSV, .docx) лише фіксуються.
+  Відкривайте через GitHub Pages або локальний сервер (<code>python -m http.server</code>) — з диска (file://) браузер не дає доступу до вікна панелі.
+  Автозапуск: <code>ui-test.html?auto</code>, окрема група: <code>?auto&amp;only=chains</code>.</div>
+<div class="wrap">
+  <div id="log"></div>
+  <div class="frame"><div class="cap" id="cap">панель</div><iframe id="app" width="1366" height="860" title="Панель під тестом"></iframe></div>
+</div>
+
+<script>
+(function () {
+  var KEY = 'sk9_state_v3', frame = document.getElementById('app'), logEl = document.getElementById('log');
+  var W = null, errors = [], downloads = [], tests = [], results = [];
+  var ROLES = ['guest', 'responsible', 'admin'];
+  var TAB_ROLES = { overview: 'gra', rooms: 'gra', events: 'gra', comfort: 'gra', territory: 'gra', energy: 'ra', control: 'ra', scenarios: 'ra', security: 'ra',
+    access: 'ra', logs: 'ra', power: 'ra', network: 'ra', budget: 'ra', wiring: 'a', equipment: 'a' };
+  var RL = { guest: 'g', responsible: 'r', admin: 'a' };
+  var SKIP_BTN = /^(wDoc|resetBtn)$/;          // документ Word і скидання перевіряються окремо
+
+  /* ---------- Допоміжні ---------- */
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function $(s, root) { return (root || W.document).querySelector(s); }
+  function $$(s, root) { return Array.prototype.slice.call((root || W.document).querySelectorAll(s)); }
+  function txt(s) { var e = typeof s === 'string' ? $(s) : s; return e ? e.textContent.replace(/\s+/g, ' ') : ''; }
+  function vis(e) { if (!e) return false; var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && W.getComputedStyle(e).visibility !== 'hidden'; }
+  function assert(c, m) { if (!c) throw new Error(m); }
+  function has(s, re, m) { var t = txt(s); assert(re.test(t), (m || 'немає тексту ' + re) + ' — у «' + s + '»: ' + t.slice(0, 160)); }
+  async function waitFor(fn, ms, what) { var t0 = Date.now(); while (Date.now() - t0 < (ms || 6000)) { try { if (fn()) return true; } catch (e) { } await sleep(50); } throw new Error('не дочекались: ' + (what || fn)); }
+  async function click(e, wait) { if (typeof e === 'string') { var s = e; e = $(s); assert(e, 'немає елемента ' + s); } e.click(); await sleep(wait == null ? 60 : wait); }
+  async function change(e, v, wait) { if (typeof e === 'string') { var s = e; e = $(s); assert(e, 'немає ' + s); } e.value = v; e.dispatchEvent(new W.Event('input', { bubbles: true })); e.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(wait == null ? 80 : wait); }
+  function SK() { return W.SK; } function DB() { return W.SK.dashboard; }
+  function now() { return W.SK.store.clock.now(); }
+  function at(min) { return new Date(now().getTime() + min * 60000); }
+
+  /* Чистий стан симуляцій у панелі */
+  function clean() {
+    var K = SK(); K.faults.resetAll(); K.netlink.set('normal'); K.store.state.power.faults = {};
+    if (K.power.isOutage(now())) K.power.restore();
+    K.store.save();
+  }
+
+  /* Завантаження панелі в рамку: розмір, роль, вкладка */
+  async function load(o) {
+    o = o || {};
+    frame.width = o.w || 1366; frame.height = o.h || 860;
+    document.getElementById('cap').textContent = (o.w || 1366) + ' × ' + (o.h || 860) + ' · ' + (o.role || 'admin') + ' · ' + (o.tab || 'overview');
+    try { localStorage.removeItem(KEY); } catch (e) { }
+    W = null; errors = []; downloads = [];
+    await new Promise(function (res) { frame.onload = res; frame.src = '../index.html?t=' + Date.now() + '#' + (o.tab || 'overview') + '&' + (o.role || 'admin'); });
+    W = frame.contentWindow;
+    var d = W.document;
+    if (!d) throw new Error('немає доступу до вікна панелі (відкрийте через http, не з диска)');
+    W.addEventListener('error', function (e) { errors.push((e.message || 'error') + ' @ ' + (e.filename || '').split('/').pop() + ':' + e.lineno); });
+    W.addEventListener('unhandledrejection', function (e) { errors.push('promise: ' + (e.reason && e.reason.message || e.reason)); });
+    var ce = W.console.error; W.console.error = function () { errors.push('console.error: ' + Array.prototype.join.call(arguments, ' ').slice(0, 200)); return ce.apply(this, arguments); };
+    W.HTMLAnchorElement.prototype.click = function () { if (this.download) { downloads.push(this.download); return; } return W.HTMLElement.prototype.click.call(this); };
+    await waitFor(function () { return W.SK && W.SK.dashboard && W.SK.dashboard.ui && d.querySelector('#panel') && d.querySelector('#panel').textContent.length > 20; }, 15000, 'панель');
+    await sleep(o.settle || 400);
+  }
+
+  /* ---------- Реєстр тестів ---------- */
+  function T(group, name, fn) { tests.push({ group: group, name: name, fn: fn }); }
+
+  /* ===== 1. Запуск ===== */
+  ROLES.forEach(function (r) {
+    T('boot', 'Панель відкривається без помилок: роль «' + r + '»', async function () {
+      await load({ role: r });
+      assert(W.SK.store.state.role === r, 'роль ' + W.SK.store.state.role);
+      assert($('#viewer canvas'), 'немає 3D-карти');
+      assert(txt('#panel').length > 50, 'порожня панель');
+      var groups = $$('[data-navtab]').map(function (b) { return b.dataset.navtab; });
+      Object.keys(TAB_ROLES).forEach(function (t) {
+        var should = TAB_ROLES[t].indexOf(RL[r]) >= 0, is = groups.indexOf(t) >= 0;
+        assert(should === is, 'вкладка ' + t + (should ? ' має бути в меню' : ' не має бути в меню'));
+      });
+      assert(groups.indexOf('settings') < 0, 'вкладка «Налаштування» має бути прибрана');
+      assert(!$('#resetBtn').hidden === (r === 'admin'), 'кнопка скидання демо-даних лише для адміністратора');
+      return 'вкладок у меню: ' + groups.length;
+    });
+  });
+  T('boot', 'Гість не відкриває технічні вкладки навіть за посиланням', async function () {
+    await load({ role: 'guest', tab: 'wiring' });
+    assert(DB().ui.tab === 'overview', 'відкрито ' + DB().ui.tab);
+    DB().setTab('power'); await sleep(100); assert(DB().ui.tab === 'overview', 'відкрито power');
+    return 'перенаправлено на «Огляд»';
+  });
+
+  /* ===== 2. Шапка, меню, карта ===== */
+  T('shell', 'Меню розділів: відкрити, перейти, закрити (кнопка, хрестик, фон, Esc)', async function () {
+    await load({ role: 'admin' });
+    await click('#menuBtn'); assert(W.document.body.classList.contains('drawer-open'), 'меню не відкрилось');
+    await click('#drawerClose'); assert(!W.document.body.classList.contains('drawer-open'), 'хрестик');
+    await click('#menuBtn'); await click('#scrim'); assert(!W.document.body.classList.contains('drawer-open'), 'фон');
+    await click('#menuBtn'); W.document.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Escape' })); await sleep(60);
+    assert(!W.document.body.classList.contains('drawer-open'), 'Esc');
+    await click('#menuBtn'); await click('[data-navtab="network"]', 200);
+    assert(DB().ui.tab === 'network' && !W.document.body.classList.contains('drawer-open'), 'перехід у «Мережа і зв’язок»');
+    await click('#panelMin'); await click('#panelOpen'); await click('#sysPill', 150);
+    assert(DB().ui.tab === 'overview', 'пігулка стану відкриває «Огляд»');
+    return 'меню, панель, пігулка стану працюють';
+  });
+  T('shell', 'Ролі: перемикач у шапці змінює доступні розділи', async function () {
+    await load({ role: 'admin' });
+    for (var i = 0; i < ROLES.length; i++) {
+      await change('#role', ROLES[i], 200);
+      var n = $$('[data-navtab]').length;
+      assert(W.SK.store.state.role === ROLES[i], 'роль не змінилась');
+      if (ROLES[i] === 'guest') assert(!$('[data-navtab="wiring"]') && $('#devBtn').hidden, 'гість бачить технічне');
+      if (ROLES[i] === 'admin') assert($('[data-navtab="wiring"]'), 'адміністратор без «Комутації»');
+    }
+    return 'гість / відповідальна особа / адміністратор';
+  });
+  T('shell', 'Годинник симуляції: вибір дня й часу, швидкі кнопки, швидкість', async function () {
+    await load({ role: 'admin' });
+    await click('#clockSet'); assert(vis($('#clockPop')), 'вікно часу не відкрилось');
+    var days = $$('#cpDay option'); await change('#cpDay', days[2].value); await change('#cpTime', '11:15'); await click('#cpApply', 200);
+    assert(W.SK.store.clock.now().getHours() === 11, 'час не застосовано: ' + W.SK.store.clock.now());
+    var q = $$('[data-quick]'); for (var i = 0; i < q.length; i++) { if (!vis(q[i])) await click('#clockSet'); await click(q[i], 120); }
+    var sp = $$('#clockSpeed option').map(function (o) { return o.value; });
+    for (var j = 0; j < sp.length; j++) await change('#clockSpeed', sp[j], 60);
+    await change('#clockSpeed', sp[0]);
+    return q.length + ' швидких кнопок, ' + sp.length + ' швидкостей';
+  });
+  T('shell', 'Карта: 3D / План, поверхи, розсунути, підписи, скинути вигляд', async function () {
+    await load({ role: 'admin' });
+    await click('#planBtn', 300); assert(DB().viewer.isPlan(), 'План не ввімкнувся');
+    await click('#view3d', 300); assert(!DB().viewer.isPlan(), '3D не повернувся');
+    var fl = $$('#floors button[data-f]');
+    for (var i = 0; i < fl.length; i++) { await click(fl[i], 150); assert(fl[i].classList.contains('on'), 'поверх ' + fl[i].dataset.f + ' не вибрано'); }
+    await click('#explBtn', 200); await click('#explBtn', 200); await click('#lblBtn', 100); await click('#lblBtn', 100); await click('#homeBtn', 200);
+    return fl.length + ' кнопок поверхів';
+  });
+  T('shell', 'Карта: усі режими кольору й легенда', async function () {
+    await load({ role: 'admin' });
+    var opts = $$('#colorMode option').map(function (o) { return o.value; }), seen = {};
+    for (var i = 0; i < opts.length; i++) { await change('#colorMode', opts[i], 150); assert(DB().ui.colorMode === opts[i], 'режим ' + opts[i]); seen[txt('#legend')] = 1; }
+    assert(Object.keys(seen).length >= Math.min(3, opts.length), 'легенда не змінюється');
+    await change('#colorMode', 'status');
+    return opts.length + ' режимів: ' + opts.join(', ');
+  });
+  T('shell', 'Карта: шар пристроїв — кожна категорія вмикається', async function () {
+    await load({ role: 'admin' });
+    await click('#devBtn', 100); assert(vis($('#devPop')), 'список категорій не відкрився');
+    var boxes = $$('#devPop input[type=checkbox], #devPop button[data-cat]');
+    for (var i = 0; i < boxes.length; i++) { await click(boxes[i], 80); }
+    for (var j = 0; j < boxes.length; j++) { await click(boxes[j], 40); }
+    await click('#devBtn', 60);
+    return boxes.length + ' перемикачів категорій';
+  });
+  T('shell', 'Пошук приміщення відкриває картку, кнопки картки працюють', async function () {
+    await load({ role: 'admin' });
+    var inp = $('#mapSearch'); inp.value = 'Б-310'; inp.dispatchEvent(new W.Event('input', { bubbles: true }));
+    inp.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await sleep(400);
+    var card = $('#roomCard'); assert(vis(card) || /310/.test(txt('#panel')), 'картка Б-310 не відкрилась');
+    var btns = $$('#roomCard button, #panel [data-act], #panel .pwr').filter(vis), n = 0;
+    for (var i = 0; i < btns.length && i < 12; i++) { if (!btns[i].isConnected || !vis(btns[i])) continue; await click(btns[i], 150); n++; if (W.SK.RoomView && W.SK.RoomView.isOpen()) W.SK.RoomView.close(); }
+    return 'натиснуто кнопок картки: ' + n;
+  });
+  T('shell', 'Клік і подвійний клік по 3D-карті, модель кімнати', async function () {
+    await load({ role: 'admin' });
+    var cv = $('#viewer canvas'), r = cv.getBoundingClientRect();
+    function ev(type, x, y) { var o = { bubbles: true, clientX: r.left + x, clientY: r.top + y, pointerId: 1, button: 0 };
+      cv.dispatchEvent(new (W.PointerEvent || W.MouseEvent)(type, o)); }
+    var pts = [[.5, .5], [.4, .45], [.6, .55], [.3, .6]];
+    for (var i = 0; i < pts.length; i++) { var x = r.width * pts[i][0], y = r.height * pts[i][1]; ev('pointerdown', x, y); ev('pointerup', x, y); cv.dispatchEvent(new W.MouseEvent('click', { bubbles: true, clientX: r.left + x, clientY: r.top + y })); await sleep(150); }
+    cv.dispatchEvent(new W.MouseEvent('dblclick', { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); await sleep(300);
+    W.SK.RoomView.open('Б-310'); await sleep(400); assert(W.SK.RoomView.isOpen(), 'модель кімнати не відкрилась');
+    var rb = $$('.rm-modal button').filter(function (b) { return vis(b) && !/close|Закрити/.test((b.dataset.act || '') + b.title + b.getAttribute('aria-label')); }).slice(0, 14);
+    for (var j = 0; j < rb.length; j++) { if (rb[j].isConnected && vis(rb[j])) await click(rb[j], 120); if (!W.SK.RoomView.isOpen()) break; }
+    W.SK.RoomView.close();
+    return 'кліків по карті: ' + pts.length + ', кнопок моделі кімнати: ' + rb.length;
+  });
+  T('shell', 'Демо-туру немає: ні кнопки в меню, ні вікна, ні скрипта', async function () {
+    await load({ role: 'admin' });
+    assert(!$('#tourBtn') && !$('#tour') && !W.SK.tour && !$$('script').some(function (x) { return /demo-tour/.test(x.src); }), 'залишки демо-туру');
+    return 'прибрано повністю';
+  });
+  T('shell', 'Скидання демо-даних з меню: подвійне натискання, лише адміністратор', async function () {
+    await load({ role: 'admin' });
+    W.SK.security.addEvent('service', null, 'тестова подія', false);
+    var before = W.SK.store.state.events.length;
+    await click('#menuBtn'); await click('#resetBtn', 100);
+    assert(/ще раз/.test(txt('#resetBtn')), 'немає підтвердження');
+    assert(W.SK.store.state.events.length === before, 'скинуло без підтвердження');
+    await click('#resetBtn', 300);
+    assert(W.SK.store.state.events.length < before && W.SK.store.state.role === 'admin', 'не скинуло або змінило роль');
+    await change('#role', 'responsible', 200); assert($('#resetBtn').hidden, 'відповідальна особа бачить скидання');
+    return 'подій ' + before + ' → ' + W.SK.store.state.events.length;
+  });
+
+  /* ===== 3. Усі вкладки × 3 ролі: кожна кнопка, кожен список ===== */
+  async function sweepTab(tab, cap) {
+    var clicked = 0, selects = 0, inputs = 0, labels = {};
+    for (var i = 0; i < (cap || 120); i++) {
+      var btns = $$('#panel button').filter(function (b) { return vis(b) && !b.disabled && !SKIP_BTN.test(b.id || ''); });
+      if (i >= btns.length) break;
+      var b = btns[i], lab = (b.id || b.dataset.sim || b.dataset.netSc || b.dataset.pf || '') + ' ' + b.textContent.trim().slice(0, 30);
+      try { b.click(); } catch (e) { throw new Error('кнопка «' + lab + '»: ' + e.message); }
+      clicked++; labels[lab] = 1; await sleep(45);
+      if (errors.length) throw new Error('після кнопки «' + lab + '» (вкладка ' + tab + '): ' + errors.join('; '));
+      if (W.SK.RoomView && W.SK.RoomView.isOpen()) W.SK.RoomView.close();
+      if (DB().ui.tab !== tab) { DB().setTab(tab); await sleep(60); }
+    }
+    var sels = $$('#panel select').filter(vis);
+    for (var s = 0; s < sels.length && s < 25; s++) {
+      var el = sels[s]; if (!el.isConnected) { sels = $$('#panel select').filter(vis); el = sels[s]; if (!el) break; }
+      var opts = Array.prototype.slice.call(el.options).map(function (o) { return o.value; }), cur = el.value;
+      for (var k = 0; k < opts.length && k < 4; k++) { el = $$('#panel select').filter(vis)[s]; if (!el) break; await change(el, opts[k], 50); selects++; if (DB().ui.tab !== tab) { DB().setTab(tab); await sleep(60); } }
+      el = $$('#panel select').filter(vis)[s]; if (el) await change(el, cur, 40);
+      if (errors.length) throw new Error('після списку #' + s + ' (вкладка ' + tab + '): ' + errors.join('; '));
+    }
+    var inps = $$('#panel input[type=number], #panel input[type=date], #panel input[type=time], #panel input[type=search], #panel input[type=text]').filter(vis);
+    for (var q = 0; q < inps.length && q < 15; q++) {
+      var e = inps[q]; if (!e.isConnected) continue;
+      var v = e.type === 'date' ? e.value : e.type === 'time' ? '10:00' : e.type === 'number' ? e.value : 'Б-3';
+      await change(e, v, 40); inputs++;
+      if (errors.length) throw new Error('після поля ' + (e.id || e.name || q) + ' (вкладка ' + tab + '): ' + errors.join('; '));
+    }
+    var det = $$('#panel details > summary').filter(vis);
+    for (var z = 0; z < det.length && z < 30; z++) { if (det[z].isConnected) { det[z].click(); await sleep(20); det[z].click(); await sleep(20); } }
+    return { clicked: clicked, selects: selects, inputs: inputs, det: det.length };
+  }
+  ROLES.forEach(function (r) {
+    Object.keys(TAB_ROLES).forEach(function (tab) {
+      if (TAB_ROLES[tab].indexOf(RL[r]) < 0) return;
+      T('tabs', '«' + tab + '» · роль ' + r + ': усі кнопки, списки, поля', async function () {
+        if (!W || !W.SK || W.SK.store.state.role !== r || frame.width != 1366) await load({ role: r, tab: tab, settle: 300 });
+        clean(); DB().setTab(tab); await sleep(150);
+        assert(DB().ui.tab === tab, 'вкладка не відкрилась: ' + DB().ui.tab);
+        assert(txt('#panel').length > 30, 'порожня вкладка');
+        var x = await sweepTab(tab);
+        clean(); DB().renderPanel(); await sleep(60);
+        if (errors.length) throw new Error(errors.join('; '));
+        return 'кнопок ' + x.clicked + ', виборів у списках ' + x.selects + ', полів ' + x.inputs + ', розділів ' + x.det + (downloads.length ? ', файлів ' + downloads.length : '');
+      });
+    });
+  });
+
+  /* ===== 4. Ланцюжки несправностей наскрізь через інтерфейс ===== */
+  async function tab(t) { DB().setTab(t); await sleep(120); assert(DB().ui.tab === t, 'вкладка ' + t); }
+  async function tick() { var n = now(); W.SK.power.check(n); W.SK.faults.check(n); DB().renderPanel(); await sleep(80); }
+  async function setTime(d) { W.SK.store.clock.set(d); await tick(); }
+  async function card(kind, cab) {
+    var d = W.SK.devicesI3.devices.filter(function (x) { return x.kind === kind && (!cab || x.cabinet === cab); })[0];
+    DB().openDevice(d); await sleep(150); return txt('#roomCard') + ' ' + txt('#panel');
+  }
+  T('chains', 'Блекаут + ДГУ не запустилася: Живлення → Мережа → Комутація → картки → журнал → відновлення', async function () {
+    await load({ role: 'admin', tab: 'power' }); clean();
+    var t0 = new Date(now()); t0.setHours(10, 0, 0, 0); await setTime(t0);
+    await tab('power');
+    await click('[data-pf="gen"]', 100); assert(W.SK.store.state.power.faults.gen, 'несправність ДГУ не ввімкнулась');
+    await click('#pwOff', 150); assert(W.SK.power.isOutage(now()), 'відключення не почалось');
+    has('#panel', /Наслідки/, 'немає блоку наслідків');
+    await setTime(new Date(t0.getTime() + 10 * 60000));
+    await tab('network'); assert(!/Інтернету в корпусі немає/.test(txt('#panel')), 'на 10-й хвилині Інтернет має бути');
+    await setTime(new Date(t0.getTime() + 41 * 60000));
+    await tab('network'); has('#panel', /Інтернету в корпусі немає/);
+    has('.net-links', /недоступний/);
+    var gw = await card('gateway'); assert(/центральний ДБЖ розряджено/.test(gw), 'картка шлюзу: ' + gw.slice(0, 120));
+    await setTime(new Date(t0.getTime() + 46 * 60000));
+    await tab('wiring'); await change('#wCab', 'ЩА-А2', 150); has('.cab-status', /PoE: вимкнено/); has('.cab-status', /сервер і ядро|PoE-комутатор без живлення/);
+    await tab('network'); has('#panel', /PoE без 230 В/); has('#panel', /Відеоспостереження/);
+    var cam = await card('camera', 'ЩА-А2'); assert(/немає живлення PoE/.test(cam), 'картка камери: ' + cam.slice(0, 120));
+    var co2 = await card('co2', 'ЩА-А2'); assert(/дані не надходять/.test(co2), 'датчик має працювати локально');
+    await tab('power'); has('#panel', /камер/); has('#panel', /Інтернет — немає/);
+    await tab('overview'); has('#panel', /Немає Інтернету/); has('#panel', /PoE вимкнено/);
+    assert(/Тривог/.test(txt('#sysPill')), 'пігулка стану: ' + txt('#sysPill'));
+    await tab('security'); has('#panel', /Сервер коректно вимкнено/); has('#panel', /PoE-комутатори без 230 В|PoE-комутатор/);
+    await tab('power'); await click('#pwOn', 150); await click('[data-pf="gen"]', 100); await tick();
+    await tab('network'); assert(!/Інтернету в корпусі немає/.test(txt('#panel')), 'Інтернет не повернувся');
+    var cam2 = await card('camera', 'ЩА-А2'); assert(!/немає живлення PoE/.test(cam2), 'камера не відновилась');
+    return '10 хв: усе від ДБЖ · 41 хв: сервер, шлюз, Інтернет вимкнено · 46 хв: PoE вимкнено, датчики локально · відновлено';
+  });
+  T('chains', 'Обрив вводу шафи (кнопка на «Комутації») → PoE, Wi-Fi, камери, зв’язок, енергія, журнал', async function () {
+    await load({ role: 'admin', tab: 'wiring' }); clean(); await tick();
+    await tab('wiring'); await change('#wCab', 'ЩА-А2', 150);
+    var w0 = W.SK.energy.power(now()).total;
+    await click('[data-sim="feed"]', 150); await tick();
+    has('.cab-status', /Ввід: немає/); has('.cab-status', /PoE: вимкнено/); has('.cab-status', /PoE-комутатор без живлення/);
+    var w1 = W.SK.energy.power(now()).total; assert(w1 < w0, 'енергоспоживання не зменшилось');
+    var ap = await card('wifi', 'ЩА-А2'); assert(/немає живлення PoE/.test(ap), 'точка Wi-Fi: ' + ap.slice(0, 120));
+    await tab('network'); has('#panel', /PoE без 230 В/);
+    await tab('security'); has('#panel', /ЩА-А2: PoE-комутатори без 230 В/);
+    await tab('wiring'); await change('#wCab', 'ЩА-А2', 150); await click('[data-sim="reset"]', 150); await tick();
+    has('.cab-status', /PoE: норма/);
+    return 'споживання −' + Math.round(w0 - w1) + ' Вт; після скидання — норма';
+  });
+  T('chains', 'Відмова PoE-комутатора (кнопка) → лише його пристрої, модуль OFFLINE', async function () {
+    await load({ role: 'admin', tab: 'wiring' }); clean(); await tick();
+    await tab('wiring'); await change('#wCab', 'ЩА-Б2', 150);
+    var b = $$('[data-sim^="ctrl:"]').filter(function (x) { return /PoE/.test(x.textContent); })[0]; assert(b, 'немає кнопки відмови комутатора');
+    await click(b, 150); await tick();
+    has('.cab-status', /PoE: відмова|відмова PoE-комутатора/);
+    has('#panel', /відмова комутатора/);
+    var sw = W.SK.wiring.instances('ЩА-Б2').filter(function (i) { return i.id === b.dataset.sim.slice(5); })[0], dv = sw.ports[0].device;
+    DB().openDevice(dv); await sleep(150);
+    assert(/комутатор .* не відповідає/.test(txt('#roomCard') + txt('#panel')), 'картка ' + dv.id + ' на порту комутатора не показує відмову');
+    var off = sw.ports.filter(function (l) { var x = W.SK.faults.deviceIssue(l.device, now()); return x && x.cause === 'ctrl'; }).length;
+    assert(off === sw.ports.length, 'вимкнено ' + off + ' з ' + sw.ports.length);
+    var otherSw = W.SK.wiring.instances('ЩА-Б2').filter(function (i) { return /PoE/.test(i.model) && i.id !== sw.id; })[0];
+    if (otherSw) assert(!W.SK.faults.deviceIssue(otherSw.ports[0].device, now()) || W.SK.faults.deviceIssue(otherSw.ports[0].device, now()).cause === 'dev', 'зачепило інший комутатор');
+    var other = W.SK.power.cabState('ЩА-А2', now()); assert(other.poe && other.uplink, 'зачепило іншу шафу');
+    await tab('wiring'); await change('#wCab', 'ЩА-Б2', 150);
+    b = $$('[data-sim^="ctrl:"]').filter(function (x) { return /PoE/.test(x.textContent); })[0]; await click(b, 150); await tick();
+    has('.cab-status', /PoE: норма/);
+    return sw.id + ': ' + sw.ports.length + ' пристроїв вимкнено' + (otherSw ? ', ' + otherSw.id + ' працює' : '') + '; відновлено';
+  });
+  T('chains', 'Несправні АКБ шафи + обрив вводу → шафа знеструмлена, усі пристрої шафи offline', async function () {
+    await load({ role: 'admin', tab: 'wiring' }); clean(); await tick();
+    await tab('wiring'); await change('#wCab', 'ЩА-Б3', 150);
+    await click('[data-sim="ups"]', 120); await click('[data-sim="feed"]', 150); await tick();
+    var D = W.SK.devicesI3.devices.filter(function (d) { return d.cabinet === 'ЩА-Б3' && d.kind !== 'cabinet'; });
+    var alive = D.filter(function (d) { var x = W.SK.faults.deviceIssue(d, now()); return !x || x.cause === 'link' || x.cause === 'dev'; });
+    assert(!alive.length, 'працюють: ' + alive.slice(0, 3).map(function (d) { return d.id; }).join(', '));
+    has('#panel', /OFFLINE|немає живлення/);
+    await click('[data-sim="reset"]', 150); await tick();
+    return D.length + ' пристроїв шафи вимкнено й відновлено';
+  });
+  T('chains', 'Канали Інтернету: обрив вводу 1 → обох вводів → норма (картки, банер, журнал, карта)', async function () {
+    await load({ role: 'admin', tab: 'network' }); clean(); await tick();
+    await tab('network');
+    await click('[data-net-sc="isp1"]', 200); has('.net-link.active', /Датагруп/); has('#panel', /резервному каналі/);
+    await click('#netShow', 300);
+    await click('[data-net-sc="isp12"]', 200); has('.net-link.active', /5G Max/); has('.net-links', /недоступний/);
+    await tab('security'); has('#panel', /Обрив вводу 1/); has('#panel', /Обрив обох оптичних вводів/);
+    await tab('overview'); has('#panel', /резервному каналі/);
+    await tab('network'); await click('[data-net-sc="normal"]', 200); has('.net-link.active', /Vega/);
+    var open = W.SK.store.state.events.filter(function (e) { return /^isp:/.test(e.ref || '') && e.status !== 'closed'; }).length;
+    assert(!open, 'відкритих подій каналів: ' + open);
+    return 'ввід 2 → 4G → норма; події закрито';
+  });
+  T('chains', 'Довге відключення світла з ДГУ: через 3 год 4G ≈ 50 %, PoE працює від ДГУ', async function () {
+    await load({ role: 'admin', tab: 'power' }); clean();
+    var t0 = new Date(now()); t0.setHours(9, 0, 0, 0); await setTime(t0);
+    await tab('power'); await click('#pwOff', 150);
+    await setTime(new Date(t0.getTime() + 200 * 60000));
+    await tab('network'); await click('[data-net-sc="isp12"]', 200);
+    has('#panel', /базові станції без світла|50 %/);
+    var cs = W.SK.power.cabState('ЩА-А2', now()); assert(cs.poe && cs.feedOk && cs.src === 'ДГУ', 'шафа має живитись від ДГУ');
+    await click('[data-net-sc="normal"]', 150); await tab('power'); await click('#pwOn', 150);
+    return 'ДГУ тримає шафи й PoE; 4G деградує';
+  });
+
+  T('chains', 'Сповіщення: усі тестові тривоги закриваються самі, коли датчик у нормі — без підтвердження', async function () {
+    await load({ role: 'admin', tab: 'security' }); clean(); await tick();
+    await tab('security');
+    var tb = $$('[data-test]'); assert(tb.length >= 5, 'кнопок тестових подій: ' + tb.length);
+    for (var i = 0; i < tb.length; i++) { await click($$('[data-test]')[i], 100); }
+    var open0 = W.SK.security.active().length; assert(open0 >= tb.length - 1, 'не створились тривоги: ' + open0);
+    assert(/Тривог/.test(txt('#sysPill')), 'пігулка стану не показує тривоги');
+    await setTime(at(16)); await tick();
+    var testTypes = W.SK.security.TESTS.map(function (x) { return x.type; }).concat(['access_repeat']);
+    var still = W.SK.security.active().filter(function (e) { return testTypes.indexOf(e.type) >= 0; }).map(function (e) { return e.type; });
+    var other = W.SK.security.active().filter(function (e) { return e.ref && W.SK.security.isOn(e.ref) === false; });
+    assert(!other.length, 'події, умова яких зникла, не закрились: ' + other.map(function (e) { return e.type; }).join(', '));
+    assert(!still.length, 'лишились відкритими: ' + still.join(', '));
+    await tab('security'); has('#panel', /Система \(усунуто\)/);
+    return tb.length + ' тривог створено кнопками й закрито системою через 16 хв';
+  });
+  T('chains', 'Кошторис: окремий розділ, групи, експлуатація, окупність; параметр змінює суму; посилання з «Мережі»', async function () {
+    await load({ role: 'admin', tab: 'network' }); clean();
+    await tab('network'); assert(!/Кошторис мережевої частини/.test(txt('#panel')), 'кошторис ще в «Мережі і зв’язку»');
+    await click('#ntBudget', 300); assert(DB().ui.tab === 'budget', 'посилання не веде в «Кошторис»');
+    has('#panel', /Реалізація разом|реалізація разом/); has('#panel', /Експлуатація на рік/); has('#panel', /Окупність/);
+    ['Автоматика i3', 'Датчики', 'Доступ за відбитками', 'Мережа і зв’язок', 'Резервне живлення', 'Кабелі'].forEach(function (g) { has('#panel', new RegExp(g)); });
+    var t0 = W.SK.budget.capex().total;
+    await change('input[data-np="mount"]', '40', 300); var t1 = W.SK.budget.capex().total;
+    assert(t1 > t0, 'монтаж 40 % не збільшив суму');
+    await change('input[data-np="usd"]', '50', 300); var t2 = W.SK.budget.capex().total; assert(t2 > t1, 'курс не вплинув');
+    await click('#budReset', 300); var t3 = W.SK.budget.capex().total; assert(Math.abs(t3 - t0) < 1, 'скидання параметрів');
+    await change('#role', 'guest', 200); assert(!$('[data-navtab="budget"]'), 'гість бачить кошторис');
+    return 'разом ' + Math.round(t0 / 1e5) / 10 + ' млн грн; монтаж 40 % → ' + Math.round(t1 / 1e5) / 10 + '; курс 50 → ' + Math.round(t2 / 1e5) / 10;
+  });
+  T('boot', 'Логотип команди: шапка, меню, іконка вкладки, екран завантаження', async function () {
+    await load({ role: 'admin', settle: 1200 });
+    var imgs = $$('img.logo'); assert(imgs.length >= 2, 'логотипів у шапці й меню: ' + imgs.length);
+    assert(imgs.every(function (i) { return i.complete && i.naturalWidth > 0; }), 'логотип не завантажився');
+    assert($('link[rel="icon"]') && $('link[rel="apple-touch-icon"]'), 'немає іконки вкладки');
+    assert(!$('#boot') || $('#boot').classList.contains('done'), 'екран завантаження не зник');
+    return 'логотип у шапці та меню, favicon, екран завантаження зникає';
+  });
+  /* ===== 5. Телефон ===== */
+  function overflow() {
+    var iw = W.innerWidth;
+    return $$('body *').filter(function (e) {
+      if (!vis(e) || e.closest('.tw, canvas, #viewer, svg, .t-wrap, pre, code')) return false;
+      var r = e.getBoundingClientRect(); return r.right > iw + 1 && r.width < iw * 3;
+    }).map(function (e) { return (e.id ? '#' + e.id : e.tagName.toLowerCase() + '.' + (e.className && e.className.baseVal == null ? String(e.className).split(' ')[0] : '')); });
+  }
+  [['портрет 390 × 844', 390, 844], ['вузький 360 × 740', 360, 740], ['горизонтально 844 × 390', 844, 390]].forEach(function (v) {
+    T('phone', 'Телефон ' + v[0] + ': шторка, меню, усі вкладки без виходу за екран', async function () {
+      await load({ role: 'admin', w: v[1], h: v[2], settle: 600 });
+      assert(W.document.body.classList.contains('ph'), 'не ввімкнувся телефонний режим');
+      var tabs = Object.keys(TAB_ROLES), bad = [];
+      for (var i = 0; i < tabs.length; i++) {
+        await click('#menuBtn', 120); var nb = $('[data-navtab="' + tabs[i] + '"]'); assert(nb, 'немає ' + tabs[i] + ' у меню');
+        await click(nb, 200); W.SK.phone.setState('full'); await sleep(250);
+        assert(DB().ui.tab === tabs[i], 'вкладка ' + tabs[i]);
+        $$('#panel details').forEach(function (d) { d.open = true; }); await sleep(80);
+        var o = overflow(); if (o.length) bad.push(tabs[i] + ': ' + o.slice(0, 3).join(', '));
+        var btns = $$('#panel button').filter(function (b) { return vis(b) && !b.disabled && !SKIP_BTN.test(b.id || ''); }).slice(0, 8);
+        for (var k = 0; k < btns.length; k++) { if (btns[k].isConnected && vis(btns[k])) { btns[k].click(); await sleep(40); if (W.SK.RoomView && W.SK.RoomView.isOpen()) W.SK.RoomView.close(); if (DB().ui.tab !== tabs[i]) DB().setTab(tabs[i]); } }
+        clean();
+      }
+      ['min', 'half', 'full'].forEach(function (s) { W.SK.phone.setState(s); assert(W.document.body.classList.contains('sh-' + s), 'шторка ' + s); });
+      var hdr = $('#phTitle'); if (hdr) { W.SK.phone.setState('half'); hdr.click(); await sleep(150); }
+      assert(!bad.length, 'вихід за екран: ' + bad.join(' | '));
+      return tabs.length + ' вкладок, шторка min / half / full';
+    });
+  });
+
+  /* ---------- Запуск ---------- */
+  function row(t) {
+    var d = document.createElement('div'); d.className = 't run';
+    d.innerHTML = '<span class="ms"></span><div class="n"></div><div class="d"></div>';
+    d.querySelector('.n').textContent = t.name; logEl.appendChild(d); return d;
+  }
+  async function run(only) {
+    var btn = document.getElementById('run'); btn.disabled = true; logEl.innerHTML = ''; results = [];
+    var groups = {}; document.querySelectorAll('[data-g]').forEach(function (c) { groups[c.dataset.g] = c.checked; });
+    if (only) Object.keys(groups).forEach(function (g) { groups[g] = only.split(',').indexOf(g) >= 0; });
+    var backup = null; try { backup = localStorage.getItem(KEY); } catch (e) { }
+    var lastG = null, ok = 0, fail = 0, t00 = Date.now();
+    for (var i = 0; i < tests.length; i++) {
+      var t = tests[i]; if (!groups[t.group]) continue;
+      if (t.group !== lastG) { var g = document.createElement('div'); g.className = 'grp'; g.textContent = { boot: 'Запуск', shell: 'Шапка, меню й карта', tabs: 'Усі вкладки × ролі', chains: 'Ланцюжки несправностей', phone: 'Телефон' }[t.group]; logEl.appendChild(g); lastG = t.group; }
+      var el = row(t), t0 = Date.now(), res = { group: t.group, name: t.name };
+      try {
+        var out = await t.fn();
+        if (errors.length) throw new Error('помилки JS: ' + errors.join('; '));
+        el.className = 't ok'; el.querySelector('.d').textContent = out || ''; res.ok = true; res.detail = out || ''; ok++;
+      } catch (e) {
+        el.className = 't fail'; var x = document.createElement('div'); x.className = 'e'; x.textContent = e.message || String(e); el.appendChild(x);
+        res.ok = false; res.error = e.message || String(e); fail++; errors = [];
+      }
+      res.ms = Date.now() - t0; el.querySelector('.ms').textContent = (res.ms / 1000).toFixed(1) + ' с';
+      results.push(res);
+      document.getElementById('sum').textContent = ok + ' ✓ · ' + fail + ' ✕';
+      el.scrollIntoView({ block: 'nearest' });
+    }
+    try { if (backup == null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, backup); } catch (e) { }
+    document.getElementById('sum').textContent = ok + ' ✓ · ' + fail + ' ✕ · ' + Math.round((Date.now() - t00) / 1000) + ' с';
+    btn.disabled = false;
+    window.UI_RESULTS = { done: true, ok: ok, fail: fail, results: results };
+    return window.UI_RESULTS;
+  }
+  window.UI_TESTS = { run: run, tests: tests };
+  document.getElementById('run').onclick = function () { run(); };
+  var q = location.search;
+  if (/[?&]auto/.test(q)) { var m = q.match(/only=([a-z,]+)/); setTimeout(function () { run(m && m[1]); }, 300); }
+})();
+</script>
+</body>
+</html>

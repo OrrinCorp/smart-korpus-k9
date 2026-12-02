@@ -34,6 +34,7 @@
 <script src="../js/core/energy.js"></script>
 <script src="../js/core/netload.js"></script>
 <script src="../js/core/netplan.js"></script>
+<script src="../js/core/budget.js"></script>
 <script src="../js/core/security.js"></script>
 <script src="../js/core/devices.js"></script>
 <script src="../js/core/wiring.js"></script>
@@ -393,7 +394,132 @@
     if (!(a.online && !a.feedOk && a.batt === 100)) throw new Error('ДБЖ шафи не підхопив');
     if (b.online) throw new Error('батарея не розряджається');
     if (c.online || s2.status !== 'fault') throw new Error('несправні АКБ не знеструмили шафу');
-    return s1 !== 'fault' ? 'на батареї пристрої працюють; без АКБ — «' + s2.value + '»' : false;
+    SK.faults.toggleCabFeed(cab); var iss = SK.faults.deviceIssue(d, mon); SK.faults.resetCab(cab);
+    if (!(iss && iss.cause === 'link')) throw new Error('на батареї шафи датчик має працювати локально без зв’язку, а не «' + (iss && iss.value) + '»');
+    return 'на батареї пристрої працюють локально (PoE і зв’язок вимкнено); без АКБ — «' + s2.value + '»';
+  });
+  /* ---------- Узгоджені ланцюжки несправностей: живлення → мережа → пристрої → енергія ---------- */
+  function clean() { SK.faults.resetAll(); SK.netlink.set('normal'); SK.store.state.power.faults = {}; var o = SK.power.isOutage(st.clock.now()); if (o) SK.power.restore(); }
+  t('Ланцюжок: блекаут + ДГУ не запустилася → сервер/шлюз → PoE → шафи', function () {
+    clean(); var t0 = new Date(mon.getTime() + 5 * 3600000); st.clock.set(t0);
+    SK.power.startOutage(true);
+    var at = function (m) { return new Date(t0.getTime() + m * 60000); };
+    var D = SK.devicesI3.devices, cam = D.filter(function (d) { return d.kind === 'camera' && d.cabinet === 'ЩА-А2'; })[0];
+    var gw = D.filter(function (d) { return d.kind === 'gateway'; })[0], co2 = D.filter(function (d) { return d.kind === 'co2' && d.cabinet === 'ЩА-А2'; })[0];
+    var e10 = SK.netlink.effective(at(10)), c10 = SK.faults.deviceIssue(cam, at(10));
+    var e39 = SK.netlink.effective(at(39)), g39 = SK.faults.deviceIssue(gw, at(39)), cs39 = SK.power.cabState('ЩА-А2', at(39));
+    var c45 = SK.faults.deviceIssue(cam, at(45)), x45 = SK.faults.deviceIssue(co2, at(45)), cs45 = SK.power.cabState('ЩА-А2', at(45));
+    var x400 = SK.faults.deviceIssue(co2, at(400));
+    var w30 = SK.energy.power(at(30)).total, w50 = SK.energy.power(at(50)).total;
+    st.clock.set(at(401)); SK.power.restore(); clean();
+    if (!e10.internet || c10) throw new Error('у перші хвилини мережа й камери мають працювати від центрального ДБЖ');
+    if (e39.internet || !g39 || g39.cause !== 'infra') throw new Error('сервер вимкнено, а шлюз/Інтернет ні');
+    if (cs39.uplinkWhy !== 'core') throw new Error('зв’язок шафи має зникнути через ядро: ' + cs39.uplinkWhy);
+    if (!c45 || c45.cause !== 'poe' || !cs45.online || cs45.feedOk) throw new Error('після розряду центрального ДБЖ: PoE вимкнено, шафа на батареї');
+    if (!x45 || x45.cause !== 'link') throw new Error('датчик на батареї шафи має працювати локально');
+    if (!x400 || x400.cause !== 'cab') throw new Error('через 6 год шафа знеструмлена');
+    if (!(w50 < w30)) throw new Error('енергія не впала після вимкнення PoE');
+    return '10 хв — все працює; 39 хв — сервер, шлюз, Інтернет вимкнено; 45 хв — PoE вимкнено (' + Math.round((w30 - w50) / 100) / 10 + ' кВт менше); 400 хв — шафи знеструмлено';
+  });
+  t('Ланцюжок: обрив вводу шафи → PoE → Wi-Fi, камери, лічильники, зв’язок; подія в журналі', function () {
+    clean(); st.clock.set(new Date(mon));
+    var cab = 'ЩА-А2', D = SK.devicesI3.devices.filter(function (d) { return d.cabinet === cab; });
+    var poeDevs = D.filter(function (d) { return SK.faults.poeInst(d); }), other = D.filter(function (d) { return !SK.faults.poeInst(d) && d.kind !== 'cabinet'; });
+    var w0 = SK.energy.power(mon).total;
+    SK.faults.toggleCabFeed(cab); SK.faults.check(mon);
+    var bad = poeDevs.filter(function (d) { var x = SK.faults.deviceIssue(d, mon); return !x || x.cause !== 'poe'; });
+    var ok = other.filter(function (d) { var x = SK.faults.deviceIssue(d, mon); return x && x.cause !== 'link'; });
+    var cs = SK.power.cabState(cab, mon), ev = st.state.events.filter(function (e) { return e.ref === 'poe:' + cab && e.status !== 'closed'; }).length;
+    var w1 = SK.energy.power(mon).total, other2 = SK.power.cabState('ЩА-Б2', mon);
+    SK.faults.resetCab(cab); SK.faults.check(mon);
+    var ev2 = st.state.events.filter(function (e) { return e.ref === 'poe:' + cab && e.status !== 'closed'; }).length;
+    if (bad.length) throw new Error('PoE-пристрої не вимкнулися: ' + bad.slice(0, 3).map(function (d) { return d.id; }).join(', '));
+    if (ok.length) throw new Error('інші пристрої мають працювати локально: ' + ok[0].id);
+    if (cs.uplink || cs.uplinkWhy !== 'poe') throw new Error('зв’язок шафи');
+    if (!other2.poe || !other2.uplink) throw new Error('зачепило іншу шафу');
+    if (!ev || ev2) throw new Error('подія PoE в журналі: відкрито ' + ev + ', після скидання ' + ev2);
+    if (!(w1 < w0)) throw new Error('енергія');
+    return poeDevs.length + ' PoE-пристроїв вимкнено, ' + other.length + ' працюють локально, −' + Math.round(w0 - w1) + ' Вт';
+  });
+  t('Ланцюжок: відмова PoE-комутатора → лише його порти; єдиний комутатор → обрив зв’язку шафи', function () {
+    clean(); st.clock.set(new Date(mon));
+    var cab = 'ЩА-А2', sw = SK.wiring.instances(cab).filter(function (i) { return /PoE/.test(i.model); });
+    var w0 = SK.energy.power(mon).total;
+    SK.faults.toggleCtrl(sw[0]);
+    var onPorts = sw[0].ports.map(function (l) { return l.device; }), bad = onPorts.filter(function (d) { var x = SK.faults.deviceIssue(d, mon); return !x || x.cause !== 'ctrl'; });
+    var cs = SK.power.cabState(cab, mon), cst = SK.faults.ctrlState(sw[0], mon), pw = onPorts.every(function (d) { return SK.faults.unpowered(d, SK.faults.ctx(mon)); });
+    var w1 = SK.energy.power(mon).total;
+    SK.faults.toggleCtrl(sw[0]);
+    if (bad.length) throw new Error('порти комутатора: ' + bad[0].id);
+    if (sw.length === 1 && cs.uplinkWhy !== 'switch') throw new Error('зв’язок шафи: ' + cs.uplinkWhy);
+    if (cst.status !== 'offline' || !/комутатора/.test(cst.text)) throw new Error('стан модуля: ' + cst.text);
+    if (!pw || !(w1 < w0)) throw new Error('живлення пристроїв на портах');
+    return onPorts.length + ' пристроїв на ' + sw[0].id + ' вимкнено; комутаторів у шафі: ' + sw.length;
+  });
+  t('Ланцюжок: обрив вводів провайдерів → резерв → 4G; довгий блекаут → 4G ≈ 50 %; події відкриваються й закриваються', function () {
+    clean(); st.clock.set(new Date(mon));
+    SK.netlink.set('isp1'); var e1 = SK.netlink.effective(mon), o1 = st.state.events.filter(function (e) { return e.ref === 'isp:1' && e.status !== 'closed'; }).length;
+    SK.netlink.set('isp12'); var e2 = SK.netlink.effective(mon);
+    var t0 = new Date(mon.getTime() + 600000); st.clock.set(t0); SK.power.startOutage(false);
+    var e3 = SK.netlink.effective(new Date(t0.getTime() + 200 * 60000));
+    st.clock.set(new Date(t0.getTime() + 201 * 60000)); SK.power.restore();
+    SK.netlink.set('normal'); var e4 = SK.netlink.effective(st.clock.now());
+    var open = st.state.events.filter(function (e) { return /^isp:/.test(e.ref || '') && e.status !== 'closed'; }).length;
+    if (e1.via !== 'isp2' || !o1) throw new Error('обрив вводу 1');
+    if (e2.via !== 'lte' || !(e2.dl < 500)) throw new Error('обрив обох');
+    if (!(e3.lteF === 0.5 && e3.internet)) throw new Error('блекаут понад 3 год з ДГУ: 4G ' + e3.lteF);
+    if (e4.via !== 'isp1' || open) throw new Error('відновлення: відкритих подій ' + open);
+    return 'ввід 2 → ' + Math.round(e2.dl) + ' Мбіт/с на 4G → блекаут 4G ' + Math.round(e3.dl) + ' Мбіт/с → норма';
+  });
+  t('Сповіщення закриваються самі, коли проблема зникла (без підтвердження адміністратора)', function () {
+    clean(); st.clock.set(new Date(mon)); var SEC = SK.security, ev = function (ref) { return st.state.events.filter(function (e) { return e.ref === ref; })[0]; };
+    SK.faults.toggleCabLink('ЩА-А1'); var a = ev('link:ЩА-А1'); st.state.sim.cab['ЩА-А1'].linkLost = false; SEC.autoResolve(mon);
+    var room = B.rooms.filter(function (r) { return r.type === 'wc'; })[0];
+    var l = SEC.addEvent('leak', room.id, 'тест'), lt = l.ts;
+    SEC.autoResolve(new Date(lt + 5 * 60000)); var leakOpen = l.status !== 'closed';
+    SEC.autoResolve(new Date(lt + 11 * 60000));
+    var t0 = new Date(mon.getTime() + 7200000); st.clock.set(t0); SK.power.startOutage(false); SK.power.check(new Date(t0.getTime() + 60000));
+    var g = st.state.events.filter(function (e) { return e.ref === 'grid' && e.status !== 'closed'; }).length;
+    st.clock.set(new Date(t0.getTime() + 120000)); SK.power.restore();
+    var g2 = st.state.events.filter(function (e) { return e.ref === 'grid' && e.status !== 'closed'; }).length;
+    SK.netlink.set('isp1'); st.state.netScenario = 'normal'; SEC.autoResolve(st.clock.now());
+    var isp = st.state.events.filter(function (e) { return e.ref === 'isp:1' && e.status !== 'closed'; }).length;
+    clean();
+    if (a.status !== 'closed' || a.by !== 'Система (усунуто)') throw new Error('обрив зв’язку не закрився');
+    if (!leakOpen || l.status !== 'closed') throw new Error('протікання: ' + (leakOpen ? 'не закрилось через 10 хв' : 'закрилось зарано'));
+    if (!g || g2) throw new Error('події відключення: відкрито ' + g + ', після відновлення ' + g2);
+    if (isp) throw new Error('обрив вводу не закрився');
+    return 'шафа, протікання (через 10 хв), відключення світла, обрив вводу — закрито системою';
+  });
+  t('Кошторис проєкту: усі системи, кількості з моделі, суми сходяться, окупність', function () {
+    var C = SK.budget.capex(), c = SK.netplan.counts();
+    var need = ['auto', 'sens', 'room', 'acc', 'edu', 'video', 'net', 'srv', 'pwr', 'cable'];
+    var have = C.groups.map(function (g) { return g.id; }), miss = need.filter(function (g) { return have.indexOf(g) < 0; });
+    if (miss.length) throw new Error('немає груп: ' + miss.join(', '));
+    var sum = C.groups.reduce(function (a, g) { return a + g.items.reduce(function (b, x) { return b + x.q * x.u; }, 0); }, 0);
+    if (Math.abs(sum - C.equipment) > 1 || Math.abs(C.total - C.equipment * (1 + C.p.mount / 100)) > 1) throw new Error('суми');
+    var cnt = C.items.filter(function (x) { return /VS121-P/.test(x.name); })[0];
+    if (!cnt || cnt.q !== c.kind.counter) throw new Error('лічильники людей не з моделі');
+    var ctl = C.items.filter(function (x) { return /^Контролер i3/.test(x.name); }).reduce(function (a, x) { return a + x.q; }, 0);
+    if (ctl !== c.controllers) throw new Error('контролери ' + ctl + ' / ' + c.controllers);
+    if (C.items.some(function (x) { return !(x.q > 0 && x.u > 0) || (!x.src && !x.est); })) throw new Error('позиція без ціни чи джерела');
+    var O = SK.budget.opex(C), P = SK.budget.payback();
+    if (!(O.year > 0 && P.savedKwh > 0)) throw new Error('експлуатація / економія');
+    return 'реалізація ' + (C.total / 1e6).toFixed(1) + ' млн грн, експлуатація ' + (O.year / 1e6).toFixed(2) + ' млн/рік, оцінок ' + Math.round(C.estShare * 100) + ' %';
+  });
+  t('Узгодженість: стан пристроїв, схема комутації, підсумок і енергія читають одне джерело', function () {
+    clean(); st.clock.set(new Date(mon));
+    SK.faults.toggleCabFeed('ЩА-Б1'); SK.faults.toggleCtrl(SK.wiring.instances('ЩА-А3').filter(function (i) { return /Atom/.test(i.model); })[0]);
+    var cx = SK.faults.ctx(mon), mism = [];
+    SK.devicesI3.devices.forEach(function (d) {
+      var x = SK.faults.deviceIssue(d, mon), s = SK.devices.state(d, mon);
+      if (x && x.cause !== 'link' && s.status !== 'fault') mism.push(d.id + ' стан');
+      (d.conn || []).forEach(function (l) { if (!l.inst) return; var ps = SK.faults.portState(l, mon); if (x && x.cause !== 'link' && x.cause !== 'dev' && ps !== 'off') mism.push(d.id + ' порт ' + ps); });
+    });
+    var sm = SK.faults.summary(mon); clean();
+    if (mism.length) throw new Error(mism.slice(0, 4).join(', '));
+    if (sm.poeOff !== 1 || sm.ctrl !== 1) throw new Error('підсумок: PoE ' + sm.poeOff + ', контролерів ' + sm.ctrl);
+    return 'стан, порти й підсумок збігаються для ' + SK.devicesI3.devices.length + ' пристроїв';
   });
   t('Несправності: відмова контролера → порти offline; несправний датчик → порт «fault»; зв’язок — «stale»', function () {
     SK.faults.resetAll();

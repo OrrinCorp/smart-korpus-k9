@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Розумний корпус · К9 ЧНУ — адміністрування</title>
+<link rel="icon" type="image/png" sizes="48x48" href="assets/logo/favicon-48.png">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/logo/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/logo/apple-touch-icon.png">
+<meta name="theme-color" content="#0b0b10">
 <link rel="stylesheet" href="css/base.css">
 <script src="js/ui/icons.js"></script>
 <script src="js/core/theme.js"></script>
@@ -12,10 +16,16 @@
 <link rel="stylesheet" href="css/phone.css">
 </head>
 <body>
+<div class="boot" id="boot" role="status" aria-live="polite">
+  <img src="assets/logo/logo-512.png" alt="Логотип команди «Ша-Пі-То»" width="220" height="220">
+  <div class="boot-t">Розумний корпус К9</div>
+  <div class="boot-s">команда «Ша-Пі-То» · завантаження 3D-карти…</div>
+  <div class="boot-bar"><i></i></div>
+</div>
 <header class="top">
   <button class="icon-btn menu-btn" id="menuBtn" aria-label="Меню розділів" aria-controls="drawer" aria-expanded="false"></button>
   <div class="brand">
-    <div class="logo" aria-hidden="true">К9</div>
+    <img class="logo" src="assets/logo/logo-96.png" alt="Логотип команди «Ша-Пі-То»" width="32" height="32">
     <div class="brand-t">
       <div class="title">Розумний корпус</div>
       <div class="sub">Корпус № 9 ЧНУ · прототип «Ша-Пі-То»</div>
@@ -63,13 +73,13 @@
 <div class="scrim" id="scrim" hidden></div>
 <nav class="drawer" id="drawer" aria-label="Розділи" aria-hidden="true">
   <div class="drawer-h">
-    <div class="logo" aria-hidden="true">К9</div>
+    <img class="logo" src="assets/logo/logo-96.png" alt="Логотип команди «Ша-Пі-То»" width="32" height="32">
     <div class="grow"><b>Розділи</b><div class="small muted">Оберіть, що показати поверх карти</div></div>
     <button class="icon-btn" id="drawerClose" aria-label="Закрити меню"></button>
   </div>
   <div class="drawer-b" id="tabGroups"></div>
   <div class="drawer-f">
-    <button class="d-link" id="tourBtn" title="Покроковий демо-сценарій для захисту"><span class="d-ico" data-i="play"></span>Демо-тур для захисту</button>
+    <button class="d-link" id="resetBtn" hidden title="Очищує бронювання, журнал подій, імітації несправностей і зміни розкладу"><span class="d-ico" data-i="refresh"></span>Скинути демо-дані</button>
   </div>
 </nav>
 
@@ -118,21 +128,15 @@
       <button data-tab="energy">Споживання</button>
       <button data-tab="power">Резервне живлення</button>
       <button data-tab="network">Мережа і зв’язок</button>
+      <button data-tab="budget">Кошторис</button>
       <button data-tab="equipment">Пристрої</button>
       <button data-tab="wiring">Комутація</button>
       <button data-tab="territory">Територія</button>
-      <button data-tab="settings">Налаштування</button>
     </nav>
     <div class="panel-body" id="panel"></div>
   </aside>
   <button class="panel-open" id="panelOpen" hidden title="Показати панель"><span id="poIco"></span><span id="poTxt">Огляд</span></button>
 </main>
-
-<div class="tour card" id="tour" hidden>
-  <div class="row"><b id="tourStep"></b><span class="grow"></span><button class="btn small" id="tourClose" aria-label="Закрити">✕</button></div>
-  <p id="tourText"></p>
-  <div class="row"><button class="btn small" id="tourPrev">← Назад</button><span class="grow"></span><button class="btn primary small" id="tourNext">Далі →</button></div>
-</div>
 
 <script src="vendor/three/three.min.js"></script>
 <script src="vendor/three/OrbitControls.js"></script>
@@ -154,6 +158,7 @@
 <script src="js/core/energy.js"></script>
 <script src="js/core/netload.js"></script>
 <script src="js/core/netplan.js"></script>
+<script src="js/core/budget.js"></script>
 <script src="js/core/security.js"></script>
 <script src="js/core/devices.js"></script>
 <script src="js/core/wiring.js"></script>
@@ -169,8 +174,8 @@
 <script src="js/ui/admin-tabs.js"></script>
 <script src="js/ui/logs-tab.js"></script>
 <script src="js/ui/network-tab.js"></script>
+<script src="js/ui/budget-tab.js"></script>
 <script src="js/tools/docx.js"></script>
 <script src="js/tools/wiring-doc.js"></script>
-<script src="js/ui/demo-tour.js"></script>
 </body>
 </html>

@@ -119,7 +119,7 @@ SK.dashboard = (function () {
       if (part.indexOf('inst=') === 0) { var iid = decodeURIComponent(part.slice(5)); setTimeout(function () { ui.wCab = iid.split('/')[0]; setTab('wiring'); SK.adminTabs.focusInst(iid); }, 150); }   // #wiring&admin&inst=ЩА-А2/KR1
     });
     if (hp.indexOf('plan') >= 0) setTimeout(function () { $('#planBtn').click(); }, 100);   // index.html#overview&admin&plan
-    if (/^(overview|control|rooms|events|scenarios|comfort|security|access|logs|energy|power|network|wiring|territory|equipment|settings|devices)$/.test(hashTab)) setTab(hashTab === 'devices' ? 'equipment' : hashTab);
+    if (/^(overview|control|rooms|events|scenarios|comfort|security|access|logs|energy|power|network|wiring|territory|equipment|budget|devices)$/.test(hashTab)) setTab(hashTab === 'devices' ? 'equipment' : hashTab);
     if (hashTab === 'devices') setDevCats(Object.keys(DEV.CATS));
     /* index.html#room=А-305 — одразу відкрити модель кімнати */
     if (/^room=/.test(hashTab)) { var rid = findRoom(decodeURIComponent(hashTab.slice(5))); if (rid) setTimeout(function () { SK.RoomView.open(rid); }, 200); }
@@ -135,11 +135,11 @@ SK.dashboard = (function () {
     { id: 'sec', icon: 'shield', name: 'Безпека', sub: 'Сповіщення, доступ за відбитком, журнали', tabs: ['security', 'access', 'logs'] },
     { id: 'energy', icon: 'bolt', name: 'Енергія', sub: 'Споживання й резервне живлення', tabs: ['energy', 'power'] },
     { id: 'net', icon: 'network', name: 'Зв’язок', sub: 'Канали Інтернету, трафік, резервування', tabs: ['network'] },
-    { id: 'infra', icon: 'chip', name: 'Техніка', sub: 'Пристрої, комутація, територія', tabs: ['equipment', 'wiring', 'territory'] },
-    { id: 'cfg', icon: 'gear', name: 'Система', sub: 'Налаштування прототипу', tabs: ['settings'] }
+    { id: 'cost', icon: 'wallet', name: 'Кошторис', sub: 'Витрати на реалізацію й експлуатацію', tabs: ['budget'] },
+    { id: 'infra', icon: 'chip', name: 'Техніка', sub: 'Пристрої, комутація, територія', tabs: ['equipment', 'wiring', 'territory'] }
   ];
   var TAB_ICON = { overview: 'home', control: 'sliders', scenarios: 'layers', rooms: 'calendar', events: 'megaphone', comfort: 'thermo',
-    security: 'bell', access: 'finger', logs: 'doc', energy: 'chart', power: 'battery', network: 'network', equipment: 'radar', wiring: 'cable', territory: 'car', settings: 'gear' };
+    security: 'bell', access: 'finger', logs: 'doc', energy: 'chart', power: 'battery', network: 'network', equipment: 'radar', wiring: 'cable', territory: 'car', budget: 'wallet' };
   function tabName(t) { var b = document.querySelector('#tabs button[data-tab="' + t + '"]'); return b ? b.firstChild.textContent.trim() : t; }
   function groupOf(t) { for (var i = 0; i < NAV.length; i++) if (NAV[i].tabs.indexOf(t) >= 0) return NAV[i].id; return 'home'; }
   function navGroup(id) { return NAV.filter(function (x) { return x.id === id; })[0]; }
@@ -174,13 +174,23 @@ SK.dashboard = (function () {
     $('#scrim').addEventListener('click', function () { setDrawer(false); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.body.classList.contains('drawer-open')) setDrawer(false); });
     $('#panelMin').addEventListener('click', function () { setPanelOpen(false); });
-    $('#tourBtn').addEventListener('click', function () { setDrawer(false); });
+    $('#resetBtn').addEventListener('click', function () {
+      var b = $('#resetBtn');
+      if (!SEC.can('settings')) return;
+      if (!b.dataset.armed) { b.dataset.armed = '1'; b.lastChild.textContent = 'Натисніть ще раз — скинути все'; setTimeout(function () { delete b.dataset.armed; b.lastChild.textContent = 'Скинути демо-дані'; }, 4000); return; }
+      delete b.dataset.armed; b.lastChild.textContent = 'Скинути демо-дані';
+      store.reset(); setDrawer(false); viewer.refresh(); renderPanel(); U.toast('Демо-дані скинуто: бронювання, журнал, імітації, зміни розкладу', 'good');
+    });
     $('#panelOpen').addEventListener('click', function () { setPanelOpen(true); });
     $('#sysPill').addEventListener('click', function () { setTab('overview'); setPanelOpen(true); });
     $('#view3d').addEventListener('click', function () { if (viewer.isPlan()) $('#planBtn').click(); });
     if (SK.phone) SK.phone.init({ setTab: setTab, setPanelOpen: setPanelOpen, setDrawer: setDrawer, viewer: function () { return viewer; } });
     if (!SK.phone || !SK.phone.active()) syncInset();
     window.addEventListener('resize', syncInset);
+    /* Екран завантаження з логотипом команди — прибрати, коли карта намалювала перший кадр */
+    var boot = $('#boot');
+    if (boot) { var hide = function () { boot.classList.add('done'); setTimeout(function () { if (boot.parentNode) boot.parentNode.removeChild(boot); }, 600); };
+      requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(hide, 350); }); }); setTimeout(hide, 8000); }
   }
   function renderNav() {
     var g = $('#tabGroups'), cur = groupOf(ui.tab);
@@ -221,6 +231,7 @@ SK.dashboard = (function () {
       if (!ps.grid) bad++;
       bad += SEC.active().length;
       warn += fs.cabOff + fs.cabBatt + fs.cabLink + fs.ctrl + ds.fault + ds.alarm;
+      var efP = SK.netlink.effective(n); if (!efP.internet) bad++; else if (efP.via !== 'isp1') warn++;
     }
     B.bookableRooms().forEach(function (r) { if (I3.read(r.id, n).co2 >= 1000) warn++; });
     pill.className = 'sys-pill' + (bad ? ' bad' : warn ? ' warn' : '');
@@ -230,7 +241,7 @@ SK.dashboard = (function () {
   /* ---------- Що бачить кожна роль ---------- */
   var ALL = ['guest', 'responsible', 'admin'], STAFF = ['responsible', 'admin'], ADM = ['admin'];
   var TAB_ROLES = { overview: ALL, rooms: ALL, events: ALL, comfort: ALL, energy: STAFF, territory: ALL,
-    control: STAFF, scenarios: STAFF, security: STAFF, access: STAFF, logs: STAFF, power: STAFF, network: STAFF, wiring: ADM, equipment: ADM, settings: ADM };
+    control: STAFF, scenarios: STAFF, security: STAFF, access: STAFF, logs: STAFF, power: STAFF, network: STAFF, wiring: ADM, equipment: ADM, budget: STAFF };
   /* Категорії пристроїв на карті: гість — не бачить, відповідальна особа — без мережі/живлення */
   var CAT_ROLES = { guest: [], responsible: ['sensors', 'control', 'boards', 'access', 'safety', 'territory'], admin: null };
   function tabAllowed(t) { return (TAB_ROLES[t] || ADM).indexOf(role()) >= 0; }
@@ -239,6 +250,7 @@ SK.dashboard = (function () {
     var r = role();
     renderNav();
     $('#devBtn').hidden = r === 'guest';
+    $('#resetBtn').hidden = r !== 'admin';
     $('#devPop').hidden = true;
     var cm = $('#colorMode'), modes = Object.keys(CM).filter(function (k) { return r !== 'guest' || (k !== 'scenario' && k !== 'power'); });
     cm.innerHTML = modes.map(function (k) { return '<option value="' + k + '">' + CM[k].name + '</option>'; }).join('');
@@ -283,7 +295,7 @@ SK.dashboard = (function () {
     renderRoomCard();
     var n = now(), p = E.power(n);
     if (E.checkThreshold(n, p)) {
-      SEC.addEvent('energy', null, 'Потужність ' + U.fmt(p.total / 1000, 1) + ' кВт перевищила поріг ' + store.state.settings.energyThresholdKw + ' кВт.');
+      SEC.addEvent('energy', null, 'Потужність ' + U.fmt(p.total / 1000, 1) + ' кВт перевищила поріг ' + store.state.settings.energyThresholdKw + ' кВт.', false, 'energy:all');
     }
     serviceChecks(n);
     SK.power.check(n); SK.faults.check(n);
@@ -521,7 +533,7 @@ SK.dashboard = (function () {
     if (soft && ae && p.contains(ae) && /INPUT|SELECT|TEXTAREA/.test(ae.tagName)) return; // не заважаємо введенню
     if (soft && pressing) return;
     var scroll = p.scrollTop;
-    var fn = { overview: overview, rooms: rooms, comfort: comfort, security: security, energy: energy, territory: territory, equipment: equipment, settings: settings, network: SK.netTab && SK.netTab.render, logs: SK.logsTab && SK.logsTab.render }[ui.tab] || (SK.adminTabs || {})[ui.tab];
+    var fn = { overview: overview, rooms: rooms, comfort: comfort, security: security, energy: energy, territory: territory, equipment: equipment, network: SK.netTab && SK.netTab.render, budget: SK.budgetTab && SK.budgetTab.render, logs: SK.logsTab && SK.logsTab.render }[ui.tab] || (SK.adminTabs || {})[ui.tab];
     /* Періодичне оновлення не повинно стирати те, що користувач уже ввів у поля форми */
     var dirty = {};
     if (fromTick) U.$all('input[id], textarea[id]', p).forEach(function (i) {
@@ -582,6 +594,10 @@ SK.dashboard = (function () {
       var ps = SK.power.state(n), fs = SK.faults.summary(n), ds = DS.summary(n), offN = Object.keys(SK.control.offList() || {}).length;
       if (!ps.grid) att.push(['bad', 'Немає мережі — ' + (ps.genOn ? 'працює генератор' : 'живлення від ДБЖ'), 'power']);
       if (act.length) att.push(['bad', 'Активних сповіщень безпеки: ' + act.length, 'security']);
+      var efN = SK.netlink.effective(n);
+      if (!efN.internet) att.push(['bad', 'Немає Інтернету: ' + efN.why, 'network']);
+      else if (efN.via !== 'isp1') att.push(['warn', 'Інтернет на резервному каналі: ' + efN.name, 'network']);
+      if (fs.poeOff) att.push(['warn', 'PoE вимкнено в шафах: ' + fs.poeOff + ' (Wi-Fi, камери, лічильники)', 'wiring']);
       if (fs.cabOff + fs.cabBatt + fs.cabLink + fs.ctrl) att.push(['warn', 'Проблеми шаф і контролерів: ' + (fs.cabOff + fs.cabBatt + fs.cabLink + fs.ctrl), 'wiring']);
       if (ds.fault + ds.alarm) att.push(['warn', 'Пристроїв з несправністю чи тривогою: ' + (ds.fault + ds.alarm), 'equipment']);
       if (offN) att.push(['off', 'Вимкнено вручну: ' + offN, 'control']);
@@ -1238,56 +1254,6 @@ SK.dashboard = (function () {
 
   /* Сервісні перевірки: двері кімнати для куріння відчинені надто довго */
   function serviceChecks(n) { }
-
-  /* ---- Налаштування ---- */
-  function settings(p) {
-    var st = store.state.settings, mt = st.model;
-    var h = '<h2>Налаштування</h2>';
-    h += '<h3>3D-модель корпусу</h3><div class="small">Поточна: <b>' + (viewer.hasModel() ? 'імпортована модель' : 'процедурна схема (за попереднім планом)') + '</b></div>' +
-      '<div class="note">Підтримуються файли <b>.glb</b> (рекомендовано) або .gltf з вбудованими текстурами. Назвіть меші аудиторій номерами («А-301», «A_301», «room_B-105») — ' +
-      'тоді вони стануть клікабельними й фарбуватимуться за статусом. Масштаб: 1 одиниця = 1 метр. Інструкція: assets/models/README.md.</div>';
-    if (SEC.can('settings')) {
-      h += '<div class="row"><label class="btn small primary">Завантажити .glb<input type="file" id="mFile" accept=".glb,.gltf" hidden></label>' +
-        (viewer.hasModel() ? '<button class="btn small danger" id="mClear">Прибрати модель</button>' : '') + '</div>' +
-        '<div class="form-grid" style="margin-top:8px">' +
-        '<label>Масштаб<input type="number" step="0.01" id="mScale" value="' + mt.scale + '"></label>' +
-        '<label>Поворот, °<input type="number" step="1" id="mRot" value="' + mt.rotY + '"></label>' +
-        '<label>Зсув X (схід), м<input type="number" step="0.5" id="mX" value="' + mt.x + '"></label>' +
-        '<label>Зсув Y (північ), м<input type="number" step="0.5" id="mZ" value="' + mt.z + '"></label>' +
-        '<label>Висота, м<input type="number" step="0.1" id="mY" value="' + mt.y + '"></label>' +
-        '<label>Схема аудиторій поверх моделі<select id="mRooms"><option value="1"' + (mt.showRooms !== false ? ' selected' : '') + '>показувати</option><option value="0"' + (mt.showRooms === false ? ' selected' : '') + '>приховати</option></select></label>' +
-        '</div><div class="row" style="margin-top:8px"><button class="btn small primary" id="mApply">Застосувати</button></div>';
-      h += '<h3>Демо-дані</h3><div class="row"><button class="btn small danger" id="sReset">Скинути всі демо-дані</button></div>' +
-        '<div class="small muted">Очищує бронювання, журнал подій, зміни розкладу та налаштування.</div>';
-    } else h += lockedNote('Зміна налаштувань');
-    h += '<h3>Про прототип</h3><div class="small">' + esc(B.note) + ' Усі показники датчиків, енергоспоживання й події — змодельовані. ' +
-      'Групи й викладачі — вигадані. Команда «Ша-Пі-То»: дизайн і 3D — Вакарюк Іван; програмна частина — Шестобуз Олег; маскот «Шахеда» — Реус Ірина.</div>';
-    p.innerHTML = h;
-    var f = $('#mFile', p); if (f) f.onchange = function (e) { importModel(e.target.files[0]); };
-    var c = $('#mClear', p); if (c) c.onclick = function () { viewer.clearModel(); renderPanel(); };
-    var a = $('#mApply', p); if (a) a.onclick = function () {
-      mt.scale = +$('#mScale', p).value || 1; mt.rotY = +$('#mRot', p).value || 0; mt.x = +$('#mX', p).value || 0;
-      mt.z = +$('#mZ', p).value || 0; mt.y = +$('#mY', p).value || 0; mt.showRooms = $('#mRooms', p).value === '1';
-      store.save(); viewer.applyModelTransform();
-    };
-    var r = $('#sReset', p); if (r) r.onclick = function () {
-      if (r.dataset.armed) { store.reset(); U.toast('Демо-дані скинуто'); }
-      else { r.dataset.armed = '1'; r.textContent = 'Натисніть ще раз для підтвердження'; }
-    };
-  }
-
-  function importModel(file) {
-    if (!file) return;
-    if (!SEC.can('settings')) { U.toast('Завантаження моделі — для ролі «Адміністратор»', 'warn'); return; }
-    var rd = new FileReader();
-    rd.onload = function () {
-      viewer.loadModel(rd.result, file.name).then(function (res) {
-        U.toast('Модель «' + res.name + '» завантажено. Прив’язано аудиторій: ' + res.bound + (res.bound ? '' : ' (назвіть меші номерами аудиторій)'), 'good');
-        if (ui.tab === 'settings') renderPanel();
-      }).catch(function (err) { U.toast('Не вдалося відкрити модель: ' + (err && err.message || err), 'bad'); });
-    };
-    rd.readAsArrayBuffer(file);
-  }
 
   return { showEnergy: showEnergy, showLogs: showLogs, kpi: kpi, sel: sel, metric: metric, lockedNote: lockedNote, bindRoomRows: bindRoomRows, showDevice: showDevice, setDevCats: setDevCats, openDevice: openDevice, forgetDetails: forgetDetails, renderCard: renderRoomCard,
     setFloorBtn: setFloorBtn, renderPanel: renderPanel, now: now, eventsTable: eventsTable,

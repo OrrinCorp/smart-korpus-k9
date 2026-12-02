@@ -246,10 +246,40 @@ SK.netload = (function () {
     volumeGB: volumeGB, reference: reference, sizing: sizing, scenarios: scenarios, serve: serve, lan: lan, equipment: equipment };
 })();
 
-/* Стан каналів (імітація аварій у розділі «Мережа і зв'язок»): normal | isp1 | isp12 */
+/* Стан каналів Інтернету.
+ *   state() — імітація аварій провайдерів з розділу «Мережа і зв'язок»: normal | isp1 (обрив вводу 1) | isp12 (обрив обох оптичних вводів);
+ *   effective(date) — що реально працює з урахуванням живлення: шлюз і модеми стоять на центральному ДБЖ (коли він розряджений
+ *   без мережі й ДГУ — Інтернету немає), а під час довгого відключення світла (понад 3 год) частина базових станцій 4G
+ *   вимикається — швидкість модемів падає вдвічі. Оптичні вузли провайдерів мають власне резервне живлення. */
 SK.netlink = (function () {
+  var NAMES = { isp1: 'Ввід 1 · Vega Telecom', isp2: 'Ввід 2 · Датагруп-Volia', lte: '2 × 4G/5G (Київстар, Vodafone)' };
   function state() { return SK.store.state.netScenario || 'normal'; }
-  function set(s) { SK.store.state.netScenario = s; SK.store.save(); }
-  function onBackup() { return state() !== 'normal'; }
-  return { state: state, set: set, onBackup: onBackup };
+  function set(s) {
+    var prev = state(), SEC = SK.security;
+    if (s === prev) return;
+    SK.store.state.netScenario = s; SK.store.save();
+    if (!SEC) return;
+    if (s === 'normal') {
+      var n = SEC.resolve('isp:1', 'канал відновлено') + SEC.resolve('isp:2', 'канал відновлено');
+      SEC.addEvent('net_ok', 'А-002', 'Оптичні вводи відновлено, корпус знову працює через ввід 1 (Vega Telecom).' + (n ? ' Закрито подій: ' + n + '.' : ''), true);
+      return;
+    }
+    if (prev === 'normal') SEC.addEvent('net_down', 'А-002', 'Обрив вводу 1 (Vega Telecom, західна траса): шлюз перемкнув корпус на ввід 2 (Датагруп-Volia, 2 Гбіт/с). Wi-Fi студентів частково обмежено (QoS).', false, 'isp:1');
+    if (s === 'isp12') SEC.addEvent('net_down', 'А-002', 'Обрив обох оптичних вводів: корпус працює через 2 модеми 4G (Київстар, Vodafone). Пріоритет — система корпусу й трансляції пар у 720p, Wi-Fi студентів обмежено.', false, 'isp:2');
+    if (s === 'isp1' && prev === 'isp12') { SEC.resolve('isp:2', 'ввід 2 відновлено'); SEC.addEvent('net_ok', 'А-002', 'Ввід 2 (Датагруп-Volia) відновлено — корпус знову на оптиці.', true); }
+  }
+  function effective(date) {
+    date = date || SK.store.clock.now();
+    var ps = SK.power ? SK.power.state(date) : { grid: true, minutes: 0 }, s = state();
+    var z = SK.netload.sizing(date), lteF = !ps.grid && ps.minutes > 180 ? 0.5 : 1;
+    var up = { isp1: s === 'normal', isp2: s !== 'isp12', lte: true };
+    if (ps.serverDown) return { internet: false, via: null, up: { isp1: false, isp2: false, lte: false }, dl: 0, ul: 0, lteF: lteF, power: true,
+      why: 'шлюз, ядро й модеми вимкнено: центральний ДБЖ розряджено (немає мережі й ДГУ)' };
+    var via = up.isp1 ? 'isp1' : up.isp2 ? 'isp2' : 'lte';
+    var dl = via === 'isp1' ? z.main : via === 'isp2' ? z.second : z.lte.dl * lteF, ul = via === 'isp1' ? z.main : via === 'isp2' ? z.second : z.lte.ul * lteF;
+    return { internet: true, via: via, name: NAMES[via], up: up, dl: dl, ul: ul, lteF: lteF, power: !ps.grid,
+      why: lteF < 1 ? 'відключення світла понад 3 год: частина базових станцій 4G без живлення, швидкість модемів ≈ 50 %' : '' };
+  }
+  function onBackup(date) { return state() !== 'normal' || !!(SK.power && SK.power.state(date || SK.store.clock.now()).serverDown); }
+  return { state: state, set: set, effective: effective, onBackup: onBackup, NAMES: NAMES };
 })();

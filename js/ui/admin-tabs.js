@@ -1,6 +1,7 @@
 /* Адміністративні вкладки панелі: Події, Сценарії, Доступ, Живлення, Комутація.
  * Реєструються в SK.adminTabs; панель (dashboard.js) викликає їх як звичайні вкладки. */
 SK.adminTabs = (function () {
+  var LINK_TXT = { cable: 'обрив кабелю до серверної', poe: 'немає: PoE-комутатор без живлення', 'switch': 'немає: відмова PoE-комутатора', core: 'немає: сервер і ядро вимкнено' };
   var U = SK.util, B = SK.building, S = SK.schedule, SEC = SK.security, SCN = SK.scenarios, PW = SK.power,
     W = SK.wiring, FL = SK.faults, DEV = SK.devicesI3, DS = SK.devices, UE = SK.uniEvents, store = SK.store, $ = U.$, esc = U.esc;
   function D() { return SK.dashboard; }
@@ -389,8 +390,17 @@ SK.adminTabs = (function () {
       (onBatt ? D().kpi(onBatt, 'шаф на батареї · мін. ~' + minLeft + ' хв', 'var(--warn)') : '') + (off ? D().kpi(off, 'шаф знеструмлено', 'var(--bad)') : '') +
       (s.grid ? '' : D().kpi(Math.round(s.minutes) + ' хв', 'без мережі')) + '</div>';
     if (!s.grid) h += '<div class="note" style="border-left-color:var(--' + (s.genOn ? 'warn' : 'bad') + ')">Аудиторії — у сценарії «Резервне живлення» (правило з пріоритетом 100), категорія III вимкнена.' +
-      (s.genFail ? ' <b>' + (s.atsFault ? 'АВР не перемкнув' : 'ДГУ не запустилася') + ':</b> сервер — від центрального ДБЖ (~' + s.upsCLeftMin + ' хв), шафи — від власних ДБЖ.' : '') +
-      (s.serverDown ? ' <b>Сервер вимкнено коректно</b>; контролери працюють автономно.' : '') + '</div>';
+      (s.genFail ? ' <b>' + (s.atsFault ? 'АВР не перемкнув' : 'ДГУ не запустилася') + ':</b> сервер, мережа й шафи (з PoE-комутаторами) — від центрального ДБЖ (~' + s.upsCLeftMin + ' хв), далі шафи — від власних ДБЖ без PoE.' : '') +
+      (s.serverDown ? ' <b>Сервер вимкнено коректно</b> разом зі шлюзом, ядром і модемами; контролери працюють автономно.' : '') + '</div>';
+    /* Наслідки для зв'язку й пристроїв — з того самого джерела, що й «Комутація» та «Мережа і зв'язок» */
+    var ef = SK.netlink.effective(n), sm = SK.faults.summary(n);
+    if (!s.grid || sm.poeOff || !ef.internet) {
+      var lostDev = DEV.devices.filter(function (d) { var x = SK.faults.deviceIssue(d, n); return x && /^(poe|cab|infra)$/.test(x.cause); });
+      var byK = {}; lostDev.forEach(function (d) { byK[d.kind] = (byK[d.kind] || 0) + 1; });
+      h += '<div class="alert ' + (!ef.internet || lostDev.length ? 'bad' : 'warn') + '"><b>Наслідки:</b> Інтернет — ' + (ef.internet ? esc(ef.name) + (ef.lteF < 1 ? ' (4G ≈ 50 %)' : '') : '<b>немає</b>') +
+        '; PoE вимкнено в ' + sm.poeOff + ' шафах' + (lostDev.length ? '; без живлення: ' + ((byK.wifi || 0) + (byK.wifiHd || 0)) + ' точок Wi-Fi, ' + (byK.camera || 0) + ' камер, ' + ((byK.counter || 0) + (byK.counterDoor || 0)) + ' лічильників' +
+        (byK.server ? ', сервер, шлюз і ядро' : '') : '') + '. Детально — «Мережа і зв’язок» і «Комутація».</div>';
+    }
 
     if (canP) {
       h += '<h3>Імітація</h3><div class="row">' + (s.grid ? '<button class="btn small danger" id="pwOff">' + SK.icon('bolt', 'ico sm') + 'Зникла мережа</button>' : '<button class="btn small primary" id="pwOn">✓ Відновити мережу</button>') +
@@ -594,13 +604,16 @@ SK.adminTabs = (function () {
     var cl = !cs.online ? 'bad' : !cs.feedOk || cs.upsFault || !cs.uplink ? 'warn' : 'good';
     h += '<div class="cab-status ' + cl + '"><div class="row"><b class="grow">Шафа ' + esc(cab.id) + '</b>' +
       '<span class="small">Ввід: ' + (cs.feedOk ? esc(cs.src) : '<b>немає</b>') + ' · ДБЖ: ' + (cs.upsFault ? '<b>АКБ несправні</b>' : cs.batt + ' %' + (!cs.feedOk && cs.online ? ' (~' + cs.leftMin + ' хв)' : '')) +
-      ' · Зв’язок: ' + (cs.uplink ? 'норма' : '<b>обрив</b>') + '</span></div>' +
+      ' · PoE: ' + (!cs.poeSw ? 'немає' : !cs.poe ? '<b>вимкнено (немає 230 В)</b>' : cs.poeFailed ? '<b>відмова ' + cs.poeFailed + ' з ' + cs.poeSw + '</b>' : 'норма') +
+      ' · Зв’язок: ' + (cs.uplink ? 'норма' : '<b>' + esc(LINK_TXT[cs.uplinkWhy] || 'обрив') + '</b>') + '</span></div>' +
       '<div class="small" style="margin-top:2px">Порти: ' + (portCnt.fault + portCnt.alarm + portCnt.off + portCnt.stale ? [
         portCnt.fault ? '<span class="pdot p-fault"></span>' + portCnt.fault + ' несправн.' : '', portCnt.alarm ? '<span class="pdot p-alarm"></span>' + portCnt.alarm + ' тривога' : '',
         portCnt.off ? '<span class="pdot p-off"></span>' + portCnt.off + ' offline' : '', portCnt.stale ? '<span class="pdot p-stale"></span>' + portCnt.stale + ' без зв’язку' : ''].filter(Boolean).join(' · ') : 'усі в нормі') + '</div>' +
       '<div class="sim-row"><b class="small">Імітація шафи:</b>' + simBtn('feed', cs.sim.feedLost ? 'Немає вводу' : 'Обрив вводу живлення', cs.sim.feedLost, 'Шафа переходить на власний ДБЖ (~6 год)') +
       simBtn('ups', cs.upsFault ? 'АКБ несправні' : 'Несправність АКБ', cs.upsFault, 'Без резерву: при обриві вводу шафа одразу знеструмиться') +
-      simBtn('link', !cs.uplink ? 'Обрив зв’язку' : 'Обрив зв’язку із серверною', !cs.uplink, 'Контролери працюють локально, дані не надходять') +
+      simBtn('link', cs.sim.linkLost ? 'Обрив зв’язку' : 'Обрив зв’язку із серверною', !!cs.sim.linkLost, 'Контролери працюють локально, дані не надходять') +
+      (insts.some(function (i) { return /PoE/.test(i.model); }) ? simBtn('ctrl:' + insts.filter(function (i) { return /PoE/.test(i.model); })[0].id, cs.poeFailed ? 'Відмова PoE-комутатора' : 'Відмова PoE-комутатора', !!cs.poeFailed,
+        'Вимикаються точки Wi-Fi, камери й лічильники людей на його портах; якщо це єдиний комутатор шафи — зникає зв’язок шафи із серверною') : '') +
       '<button class="btn small" data-sim="reset">↺ Скинути шафу</button>' + (sum.any ? '<button class="btn small" data-sim="resetAll">↺ Скинути всі імітації</button>' : '') + '</div></div>';
 
     h += focusCard();
@@ -739,7 +752,7 @@ SK.adminTabs = (function () {
     rows.unshift([
       { fixed: 'ДБЖ 24 В', u: 4, sim: 'ups', sub: cs.upsFault ? 'АКБ ✕' : cs.batt + ' %' + (!cs.feedOk && cs.online ? ' · ' + cs.leftMin + ' хв' : ''), st: cs.upsFault || !cs.online ? 'bad' : !cs.feedOk ? 'warn' : 'good' },
       { fixed: 'Ввід / автомати', u: 5, sim: 'feed', sub: cs.feedOk ? 'напруга: ' + cs.src : 'немає напруги', st: cs.feedOk ? 'good' : 'bad' },
-      { fixed: 'Аплінк', u: 3, sim: 'link', sub: cs.uplink ? 'зв’язок є' : 'обрив', st: cs.uplink ? 'good' : 'bad' }]);
+      { fixed: 'Аплінк', u: 3, sim: 'link', sub: cs.uplink ? 'зв’язок є' : cs.uplinkWhy === 'cable' ? 'обрив' : cs.uplinkWhy === 'core' ? 'ядро вимк.' : 'немає PoE', st: cs.uplink ? 'good' : 'bad' }]);
     var unit = (Wd - 20) / MAXU, s = '';
     rows.forEach(function (rw, ri) {
       var x = 10;
