@@ -42,9 +42,15 @@ SK.devpower = (function () {
     hikCam:   { t: 'Hikvision DS-2CD2143G2-IU (4 Мп купольна): PoE макс. 6,5 Вт', url: 'https://www.hikvision.com/ro/products/IP-Products/Network-Cameras/acusense-series/ds-2cd2143g2-iu' },
     vs121:    { t: 'Milesight VS121-P (лічильник людей у зоні): 4,5 Вт від PoE 802.3af', url: 'https://www.milesight.com/iot/product/lorawan-sensor/vs121' },
     vs133:    { t: 'Milesight VS133-P (ToF-лічильник проходів): типово 9,4 Вт, макс. 23,8 Вт (PoE 802.3at)', url: 'https://resource.milesight.com/milesight/iot/document/vs133-p-datasheet-en.pdf' },
-    u6:       { t: 'Ubiquiti U6 Lite (Wi-Fi 6): макс. 12 Вт', url: 'https://techspecs.ui.com/unifi/wifi/u6-lite' },
+    u7pro:    { t: 'UniFi U7 Pro (Wi-Fi 7, PoE+): макс. 21 Вт, 300+ клієнтів', url: 'https://techspecs.ui.com/unifi/wifi/u7-pro' },
+    u7max:    { t: 'UniFi U7 Pro Max (Wi-Fi 7, PoE+): макс. 25 Вт', url: 'https://techspecs.ui.com/unifi/wifi/u7-pro-max' },
+    uswmax24: { t: 'UniFi Pro Max 24 PoE: макс. 50 Вт без PoE-навантаження, бюджет PoE 400 Вт', url: 'https://techspecs.ui.com/unifi/switching/usw-pro-max-24-poe' },
+    uswmax48: { t: 'UniFi Pro Max 48 (без PoE): макс. 100 Вт, 4×10G SFP+', url: 'https://techspecs.ui.com/unifi/switching/usw-pro-max-48' },
+    agg:      { t: 'UniFi Hi-Capacity Aggregation (28×10G SFP+, 4×25G): макс. 100 Вт', url: 'https://techspecs.ui.com/unifi/switching/usw-pro-aggregation' },
+    uxgent:   { t: 'UniFi Gateway Enterprise: макс. 82 Вт, IPS 12,5 Гбіт/с, до 5 WAN, 2 БЖ', url: 'https://techspecs.ui.com/unifi/advanced-hosting/uxg-enterprise' },
+    u5g:      { t: 'UniFi 5G Max: макс. 14,5 Вт (PoE)', url: 'https://techspecs.ui.com/unifi/integrations/u5g-max' },
+    nvr32:    { t: 'Hikvision DS-7732NXI-K4: ≤ 50 Вт без HDD, вхідний потік до 256 Мбіт/с', url: 'https://assets.hikvision.com/prd/normal/all/doc/m000160265/DS-7732NXI-K4_VPro_Datasheet_20260205.pdf' },
     usw:      { t: 'UniFi Enterprise 24 PoE (ядро L3): макс. 60 Вт без PoE-навантаження', url: 'https://techspecs.ui.com/unifi/switching/usw-enterprise-24-poe' },
-    dahuaSw:  { t: 'Dahua PFS4226-24ET-240 (PoE-комутатор): 10 Вт без навантаження', url: 'https://www.dahuasecurity.com/uk/products/All-Products/Transmission/PoE-Switches/Desktop-PoE-Switch/PFS4226-24ET-240' },
     atom:     { t: 'i3 Engineering Atom (Argon / Ferrum / Carbon / Helium / Neon + R12): живлення 9–48 В DC, споживана потужність макс. 15 Вт', url: 'https://4d.in.ua/9-atom-argon.html' },
     i3em:     { t: 'i3 Engineering Energy Meter i3-EM-1: < 2 Вт', url: 'https://i3engineering.com/accessories-ua/energy-meter-i3-em-1' },
     ref:      { t: 'Довідкове значення для класу пристрою — звірити з паспортом обладнання, яке встановлять', url: '' }
@@ -69,11 +75,17 @@ SK.devpower = (function () {
     leak:      { avg: 0.05, max: 0.1, stby: 0.05, src: 'ref', ref: true, how: 'постійно' },
     vape:      { avg: 11, max: 11, stby: 11, src: 'halo', how: 'постійно (PoE)' },
     camera:    { avg: 4.5, max: 6.5, stby: 4.5, src: 'hikCam', how: 'вдень ≈ 4,5 Вт, уночі з ІЧ-підсвіткою 6,5 Вт' },
-    wifi:      { avg: 7, max: 12, stby: 5, src: 'u6', how: '5 Вт + до 7 Вт за навантаженням (люди в корпусі)' },
+    wifi:      { avg: 12, max: 21, stby: 9, src: 'u7pro', how: 'простій ≈ 9 Вт (оцінка) + до 12 Вт за навантаженням (люди в корпусі); макс. за паспортом 21 Вт' },
+    wifiHd:    { avg: 15, max: 25, stby: 10, src: 'u7max', how: 'простій ≈ 10 Вт (оцінка) + за навантаженням; макс. за паспортом 25 Вт' },
+    pcsw:      { avg: 45, max: 100, stby: 30, src: 'uswmax48', how: 'робочий режим ≈ 45 Вт (оцінка), макс. за паспортом 100 Вт' },
+    nvr:       { avg: 66, max: 76, stby: 66, src: 'nvr32', how: '≤ 50 Вт без HDD + 4 HDD ≈ 26 Вт (оцінка), цілодобовий запис' },
+    gateway:   { avg: 55, max: 82, stby: 55, src: 'uxgent', how: 'цілодобово; ≈ 55 Вт типово (оцінка), макс. 82 Вт' },
+    modem5g:   { avg: 8, max: 14.5, stby: 8, src: 'u5g', how: 'черговий режим ≈ 8 Вт (оцінка); під час роботи резерву до 14,5 Вт' },
+    ont:       { avg: 8, max: 12, stby: 8, src: 'ref', ref: true, how: 'термінал / медіаконвертер провайдера, цілодобово' },
     cabinet:   { avg: null, max: null, stby: null, src: 'atom', how: 'контролери Atom (типово 6 Вт, макс. 15 Вт) + PoE-комутатор 10 Вт + втрати БЖ 10 %' },
     server:    { avg: 250, max: 400, stby: 250, src: 'ref', ref: true, how: 'цілодобово' },
     accsrv:    { avg: 9, max: 9, stby: 9, src: 'zkAtlas', how: 'цілодобово' },
-    core:      { avg: 40, max: 60, stby: 40, src: 'usw', how: 'цілодобово' },
+    core:      { avg: 60, max: 100, stby: 60, src: 'agg', how: 'цілодобово; ≈ 60 Вт типово (оцінка), макс. 100 Вт' },
     console:   { avg: 450, max: 600, stby: 450, src: 'ref', ref: true, how: 'диспетчерська працює цілодобово' },
     upsc:      { avg: null, max: null, stby: 150, src: 'ref', ref: true, how: 'втрати онлайн-ДБЖ: 150 Вт + 4 % навантаження категорії I' },
     upscab:    { avg: 3, max: 8, stby: 3, src: 'ref', ref: true, how: 'підзаряд АКБ / втрати' },
@@ -85,7 +97,7 @@ SK.devpower = (function () {
     exhaust:   { avg: 450, max: 450, stby: 40, src: 'ref', ref: true, how: '450 Вт під час роботи, 40 Вт мінімальний режим' },
     pole:      { avg: 40, max: 40, stby: 0, src: 'ref', ref: true, how: '40 Вт LED уночі; без руху поруч — 30 %' }
   };
-  var CTRL_TYP = 6, CTRL_MAX = 15, POE_SW = 10;
+  var CTRL_TYP = 6, CTRL_MAX = 15, POE_SW = 30;   // POE_SW — UniFi Pro Max 24 PoE без PoE-навантаження: ≈ 30 Вт (оцінка), макс. 50 Вт
   /* Пристрої, потужність яких рахується від навантаження приміщення (sensors.js) */
   var ROOM_KINDS = { light: 1, sockets: 1, hvac: 1, board: 1, exhaust: 1, blinds: 1 };
 
@@ -161,15 +173,16 @@ SK.devpower = (function () {
       if (!P) return;
       switch (d.kind) {
         case 'camera': w = dark ? P.max : P.avg; break;
-        case 'wifi': w = P.stby + 7 * load; break;
+        case 'wifi': case 'wifiHd': w = P.stby + (P.avg - P.stby) * 2 * load; break;
+        case 'modem5g': w = SK.netlink && SK.netlink.onBackup(date) ? P.max : P.avg; break;
         case 'signage': w = m >= 7 * 60 && m < 21 * 60 && !outage ? P.avg : P.stby; break;
         case 'bench': w = dark && m < 23 * 60 && m > 12 * 60 ? P.avg : P.stby; break;
         case 'pole': w = dark ? (U.hash01(d.id + Math.floor(m / 10)) > 0.75 ? P.avg : P.avg * 0.3) : 0; break;
         case 'gen': w = P.avg + ([10, 11, 0, 1, 2].indexOf(date.getMonth()) >= 0 ? 600 : 0); break;
         case 'cabinet':
           var cab = REG.cabinet(d.label) || REG.cabinet(d.cabinet), insts = SK.wiring ? SK.wiring.instances(cab ? cab.id : d.cabinet) : [];
-          var nCtl = insts.filter(function (i) { return i.model.indexOf('Atom') === 0; }).length, poe = insts.some(function (i) { return i.model.indexOf('PoE') >= 0; });
-          w = (nCtl * CTRL_TYP + (poe ? POE_SW : 0) + insts.filter(function (i) { return i.model.indexOf('доступу') >= 0; }).length * 9) * 1.1;
+          var nCtl = insts.filter(function (i) { return i.model.indexOf('Atom') === 0; }).length, poe = insts.filter(function (i) { return i.model.indexOf('PoE') >= 0; }).length;
+          w = (nCtl * CTRL_TYP + poe * POE_SW + insts.filter(function (i) { return i.model.indexOf('доступу') >= 0; }).length * 9) * 1.1;
           break;
         case 'upsc': w = null; break;          // рахується наприкінці від навантаження категорії I
         default: w = P.avg;

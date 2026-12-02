@@ -25,7 +25,7 @@ SK.wiring = (function () {
     'Atom Cobalt':        { short: 'CO', u: 2, ports: { RS485: 32 } },
     'Atom Carbon + R12':  { short: 'CA', u: 9, ports: { CT: 12 } },
     'Контролер доступу (біометрія)': { short: 'AC', u: 4, ports: { RDR: 8 } },
-    'PoE-комутатор 24 порти':        { short: 'SW', u: 4, ports: { POE: 24 } }
+    'UniFi Pro Max 24 PoE':        { short: 'SW', u: 4, ports: { POE: 24 } }
   };
 
   var BUS = {
@@ -40,7 +40,8 @@ SK.wiring = (function () {
     CT:    { name: 'Датчик струму (облік)', color: 0x6b7a1e, css: '#6b7a1e', cable: 'КСПВ 2×0,5 (ТС)' },
     RDR:   { name: 'Зчитувач (RS-485 / OSDP)', color: 0x5c6bc0, css: '#5c6bc0', cable: 'UTP cat.6 (OSDP)' },
     POE:   { name: 'Ethernet + PoE', color: 0x5b6b78, css: '#5b6b78', cable: 'UTP cat.6' },
-    UP:    { name: 'Аплінк до ядра мережі', color: 0x1b2830, css: '#1b2830', cable: 'Оптика OM3 / UTP cat.6' },
+    UP:    { name: 'Аплінк до ядра мережі (10G)', color: 0x1b2830, css: '#1b2830', cable: 'Оптика OM3, 10GBASE-SR' },
+    ISP:   { name: 'Оптичний ввід провайдера', color: 0xf59e0b, css: '#f59e0b', cable: 'Оптика OS2 (одномод), від провайдера' },
     FEED:  { name: 'Живлення шафи від ГРЩ (категорія I)', color: 0x7a8a6a, css: '#7a8a6a', cable: 'ВВГнг-LS 3×4' },
     WIFI:  { name: 'Wi-Fi (без кабелю)', color: 0x9aa5ad, css: '#9aa5ad', cable: '—' }
   };
@@ -54,16 +55,17 @@ SK.wiring = (function () {
     door: [['Atom Argon', 'DI']], leak: [['Atom Argon', 'DI']], vape: [['Atom Argon', 'DI']],
     finger: [['Контролер доступу (біометрія)', 'RDR'], ['Atom Argon', 'DO']],
     turnstile: [['Контролер доступу (біометрія)', 'RDR'], ['Atom Argon', 'DO']],
-    board: [['PoE-комутатор 24 порти', 'POE']], signage: [['PoE-комутатор 24 порти', 'POE']],
-    camera: [['PoE-комутатор 24 порти', 'POE']], wifi: [['PoE-комутатор 24 порти', 'POE']],
-    counter: [['PoE-комутатор 24 порти', 'POE']], counterDoor: [['PoE-комутатор 24 порти', 'POE']],
-    server: [['PoE-комутатор 24 порти', 'POE']], accsrv: [['PoE-комутатор 24 порти', 'POE']], console: [['PoE-комутатор 24 порти', 'POE']],
+    board: [['UniFi Pro Max 24 PoE', 'POE']], signage: [['UniFi Pro Max 24 PoE', 'POE']],
+    camera: [['UniFi Pro Max 24 PoE', 'POE']], wifi: [['UniFi Pro Max 24 PoE', 'POE']],
+    counter: [['UniFi Pro Max 24 PoE', 'POE']], counterDoor: [['UniFi Pro Max 24 PoE', 'POE']],
+    server: [['UniFi Pro Max 24 PoE', 'POE']], accsrv: [['UniFi Pro Max 24 PoE', 'POE']], console: [['UniFi Pro Max 24 PoE', 'POE']],
     upscab: [['Atom Cobalt', 'RS485']], upsc: [['Atom Cobalt', 'RS485']],
     ats: [['Atom Cobalt', 'RS485'], ['Atom Argon', 'DI']], gen: [['Atom Cobalt', 'RS485'], ['Atom Argon', 'DI']],
     meter: [['Atom Carbon + R12', 'CT'], ['Atom Carbon + R12', 'CT'], ['Atom Carbon + R12', 'CT']],   // 3 фази
     parking: [['Atom Cobalt', 'RS485']],
     bench: [['Atom Krypton + R12', 'DIM']], pole: [['Atom Krypton + R12', 'DIM']],
-    panel: 'WIFI', cabinet: 'UP', core: 'UP'
+    wifiHd: [['UniFi Pro Max 24 PoE', 'POE']], modem5g: [['UniFi Pro Max 24 PoE', 'POE']], nvr: [['UniFi Pro Max 24 PoE', 'POE']],
+    panel: 'WIFI', cabinet: 'UP', core: 'UP', gateway: 'UP', ont: 'UP', pcsw: 'UP'
   };
 
   /* ---------- Розподільча коробка приміщення (біля дверей, під стелею) ---------- */
@@ -175,6 +177,20 @@ SK.wiring = (function () {
     var end = da <= db ? s.a : s.b, p = pathNodes(tree, end);
     return { len: Math.min(da, db), ids: p.ids, segs: p.segs, end: end, part: { seg: s, from: end, q: at.q } };
   }
+  /* Два оптичні вводи провайдерів у серверну А-002 різними трасами (резервування від одного пошкодження):
+     ввід 1 — із заходу під землею до західного фасаду; ввід 2 — з півдня, через південний фасад і канал у підлозі. */
+  var isp = (function () {
+    var r = B.room('А-002'); if (!r) return [];
+    var cy = (r.y0 + r.y1) / 2, cx = (r.x0 + r.x1) / 2, zg = -0.6, zf = 0.15, out = [];
+    function line(id, name, pts) {
+      var len = 0;
+      for (var i = 1; i < pts.length; i++) { var sg = seg(pts[i - 1], pts[i], 'isp' + id, { block: 'A', floor: 0, name: name }); len += sg.len; }
+      out.push({ id: 'ISP' + id, name: name, len: Math.round(len + 3), pts: pts.map(function (p) { return { x: p[0], y: p[1], z: p[2] }; }) });
+    }
+    line(1, 'Ввід 1 (основний провайдер): захід → західний фасад → серверна', [[r.x0 - 14, cy - 1, zg], [r.x0, cy - 1, zg], [r.x0, cy - 1, zf], [r.x0 + 0.8, cy - 1, zf]]);
+    line(2, 'Ввід 2 (резервний провайдер): південь → південний фасад → канал у підлозі → серверна', [[cx, -24, zg], [cx, -10, zg], [cx, -10, zf], [cx, r.y0 + 0.6, zf]]);
+    return out;
+  })();
   function P(n) { return { x: nodes[n].x, y: nodes[n].y, z: nodes[n].z }; }
   /* Траси лише по осях: якщо до точки q треба змістися і по x, і по y — додаємо кут */
   function corner(pts, q) {
@@ -347,11 +363,11 @@ SK.wiring = (function () {
   }
   /* Сегменти трас для показу на карті */
   function network(floor) {
-    return segs.filter(function (s) { return floor == null || s.floor === floor || s.kind === 'riser' || (s.kind === 'trench' && floor === 0); })
+    return segs.filter(function (s) { return floor == null || s.floor === floor || s.kind === 'riser' || ((s.kind === 'trench' || /^isp/.test(s.kind)) && floor === 0); })
       .map(function (s) { return { a: P(s.a), b: P(s.b), kind: s.kind, name: s.name, block: s.block, floor: s.floor }; });
   }
 
-  return { POOLS: POOLS, BUS: BUS, BUSES: BUSES, links: links, feeds: feeds, uplinks: uplinks, buses: buses, cables: cables, forCabinet: forCabinet, forRoom: forRoom,
+  return { POOLS: POOLS, BUS: BUS, BUSES: BUSES, isp: isp, links: links, feeds: feeds, uplinks: uplinks, buses: buses, cables: cables, forCabinet: forCabinet, forRoom: forRoom,
     jbox: function (roomId) { return jboxes[roomId]; }, jboxesFor: jboxesFor, instances: function (cab) { return inst[cab] || []; },
     route: deviceRoute, network: network, busesFor: function (cab) { return buses.filter(function (b) { return b.cabinet === cab; }); },
     feed: function (cab) { return feeds.filter(function (f) { return f.cabinet === cab; })[0]; }, uplink: function (cab) { return uplinks[cab]; } };

@@ -18,7 +18,8 @@ SK.store = (function () {
       bookings: [],                  // {id, room, date, pair, who, purpose, createdAt}
       customLessons: [],             // заняття, додані адміністратором
       removedLessons: [],            // id занять, знятих адміністратором
-      scheduleImport: null,          // {name, at, rows} — власний JSON розкладу (null = знімок з сайту інституту)
+      scheduleImport: null,
+      netScenario: 'normal',         // імітація аварій каналів Інтернету: normal | isp1 | isp12          // {name, at, rows} — власний JSON розкладу (null = знімок з сайту інституту)
       events: [],                    // журнал подій безпеки та енергетики
       announcements: [
         { id: 'an-1', ts: Date.now(), text: 'Вітаємо в демо-версії «Розумного корпусу»! Розклад занять — реальний (ННІФТКН ЧНУ), присутність людей і показники датчиків — симуляція.', from: 'Адміністрація' }

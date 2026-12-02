@@ -18,7 +18,7 @@ SK.devicesI3 = (function () {
     'Atom Argon':         { u: '6U DIN', vendor: 'i3', role: 'Безпека: релейні виходи електрозамків (DO), геркони, протікання, вейп-детектори (DI)' },
     'Atom Cobalt':        { u: '2U DIN', vendor: 'i3', role: 'Шлюз Modbus RS-485: датчики CO₂/T/RH, ДБЖ, АВР, лічильник, датчики паркування' },
     'Контролер доступу (біометрія)': { u: 'DIN', vendor: 'сторонній', role: 'Підключення біометричних зчитувачів (RS-485/OSDP), зберігання шаблонів відбитків, логіка доступу; команда на замок — через Atom Argon' },
-    'PoE-комутатор 24 порти':        { u: '1U / DIN', vendor: 'сторонній', role: 'Живлення й мережа: онлайн-дошки, інфотабло, камери, точки Wi-Fi; аплінк до ядра мережі в адмін. приміщенні' }
+    'UniFi Pro Max 24 PoE':        { u: '1U', vendor: 'Ubiquiti', role: 'PoE-комутатор L3 (16×1G + 8×2,5G PoE+/PoE++, бюджет PoE 400 Вт, 2×10G SFP+): живлення й мережа: онлайн-дошки, інфотабло, камери, точки Wi-Fi; аплінк до ядра мережі в адмін. приміщенні' }
   };
 
   var CATS = {
@@ -51,11 +51,17 @@ SK.devicesI3 = (function () {
     leak:      { cat: 'safety',  ic: 'drop', emoji: '💧', name: 'Датчик протікання' },
     vape:      { cat: 'safety',  ic: 'smoke', emoji: '🚭', name: 'Детектор диму/вейпу' },
     camera:    { cat: 'safety',  ic: 'camera', emoji: '📷', name: 'IP-камера (концепт)' },
-    wifi:      { cat: 'infra',   ic: 'wifi', emoji: '📶', name: 'Точка доступу Wi-Fi (PoE)' },
+    wifi:      { cat: 'infra',   ic: 'wifi', emoji: '📶', name: 'Точка доступу Wi-Fi 7 (UniFi U7 Pro, PoE+)' },
+    wifiHd:    { cat: 'infra',   ic: 'wifi', emoji: '📶', name: 'Точка доступу Wi-Fi 7 для щільних залів (UniFi U7 Pro Max, PoE+)' },
+    pcsw:      { cat: 'infra',   ic: 'network', emoji: '🔀', name: "Комутатор комп'ютерного класу (UniFi Pro Max 48, 10G до ядра)" },
+    nvr:       { cat: 'safety',  ic: 'camera', emoji: '📼', name: 'Відеореєстратор 32 кан. (Hikvision DS-7732NXI-K4)' },
+    gateway:   { cat: 'infra',   ic: 'shield', emoji: '🛡', name: 'Шлюз / міжмережевий екран (UniFi Gateway Enterprise)' },
+    modem5g:   { cat: 'infra',   ic: 'wifi', emoji: '📡', name: 'Модем 5G/4G (UniFi 5G Max, PoE)' },
+    ont:       { cat: 'infra',   ic: 'cable', emoji: '🔌', name: 'Термінал провайдера (оптичний ввід)' },
     cabinet:   { cat: 'infra',   ic: 'cabinet', emoji: '⚡', name: 'Шафа автоматики ЩА' },
     server:    { cat: 'infra',   ic: 'server', emoji: '🗄', name: 'Сервер «Розумного корпусу» + MQTT-брокер' },
     accsrv:    { cat: 'infra',   ic: 'lock', emoji: '🔐', name: 'Сервер доступу (біометрія)' },
-    core:      { cat: 'infra',   ic: 'network', emoji: '🔀', name: 'Ядро мережі (комутатор L3)' },
+    core:      { cat: 'infra',   ic: 'network', emoji: '🔀', name: 'Ядро мережі (UniFi Hi-Capacity Aggregation, 28×10G)' },
     console:   { cat: 'infra',   ic: 'monitor', emoji: '🖥', name: 'Робоче місце диспетчера (відеостіна)' },
     upsc:      { cat: 'power',   ic: 'battery', emoji: '🔋', name: 'Центральний онлайн-ДБЖ 20 кВА' },
     upscab:    { cat: 'power',   ic: 'battery', emoji: '🔋', name: 'DIN-ДБЖ 24 В шафи ЩА' },
@@ -175,6 +181,16 @@ SK.devicesI3 = (function () {
     if (r.type === 'computer' || r.type === 'lecture' || r.type === 'lab') put('sockets', at(r, 0.15, 0.6), r.z0 + 0.4);
     if (r.type === 'computer') put('sockets', at(r, 0.85, 0.6), r.z0 + 0.4);
     if (r.bookable) put('board', far(r), wall);
+    /* Wi-Fi у щільних місцях (≥ 40 місць): до 99 місць — U7 Pro, від 100 — U7 Pro Max на кожні ≈ 100 місць.
+       Решту приміщень (кабінети, малі аудиторії) покривають коридорні точки U7 Pro. */
+    if (r.bookable && r.capacity >= 40) {
+      if (r.capacity < 100) put('wifi', at(r, 0.5, 0.5), top - 0.02, { label: 'Wi-Fi аудиторії (' + r.capacity + ' місць)' });
+      else {
+        var nh = Math.ceil(r.capacity / 100);
+        for (var hi = 0; hi < nh; hi++) put('wifiHd', at(r, (hi + 0.5) / nh, 0.55), top - 0.02, { label: 'Wi-Fi зали, точка ' + (hi + 1) + ' з ' + nh });
+      }
+    }
+    if (r.type === 'computer') put('pcsw', inward(r, door(r), 0.6), r.z0 + 1.2, { label: 'Комутатор класу: ' + (r.pcs || 0) + ' ПК, 10G до ядра', ports: r.pcs || 0 });
     if (r.type === 'lecture' || r.type === 'computer') put('panel', inward(r, door(r), 0.6), wall);
     if (FINGER_TYPES[r.type]) {
       var dp = door(r);
@@ -195,7 +211,14 @@ SK.devicesI3 = (function () {
     if (r.type === 'server') {
       put('server', at(r, 0.3, 0.3), wall, { label: 'Сервер «Розумного корпусу», MQTT' });
       put('accsrv', at(r, 0.3, 0.7), wall, { label: 'Сервер доступу (шаблони відбитків зашифровано)' });
-      put('core', at(r, 0.7, 0.3), wall, { label: 'Ядро мережі' });
+      put('core', at(r, 0.7, 0.3), wall, { label: 'Ядро мережі 10G (аплінки шаф і класів)' });
+      /* Вихід в Інтернет: два оптичні вводи різних провайдерів різними трасами + 2 модеми 5G/4G різних операторів */
+      put('gateway', at(r, 0.55, 0.3), wall + 0.45, { label: 'Шлюз: 4 WAN, QoS, перемикання каналів' });
+      put('ont', at(r, 0.08, 0.35), r.z0 + 0.5, { label: 'Ввід 1 · основний провайдер (західний фасад)', isp: 1 });
+      put('ont', at(r, 0.5, 0.08), r.z0 + 0.5, { label: 'Ввід 2 · резервний провайдер (південна траса)', isp: 2 });
+      put('modem5g', at(r, 0.05, 0.75), wall + 0.6, { label: 'Модем 5G/4G · Київстар (біля вікна)', op: 'Київстар' });
+      put('modem5g', at(r, 0.05, 0.92), wall + 0.6, { label: 'Модем 5G/4G · Vodafone (біля вікна)', op: 'Vodafone' });
+      put('nvr', at(r, 0.85, 0.5), r.z0 + 0.9, { label: 'Відеореєстратор: запис 27 камер на місці' });
       put('upsc', at(r, 0.7, 0.7), r.z0 + 0.8, { label: 'Онлайн-ДБЖ 20 кВА' });
     }
     if (r.type === 'electric') put('ats', at(r, 0.5, 0.5), wall, { label: 'АВР + ГРЩ' });

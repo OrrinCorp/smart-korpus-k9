@@ -306,3 +306,15 @@ table.t tr.warn-row td { background: color-mix(in srgb, var(--warn) 9%, transpar
 .dc-energy { padding-top: 4px; }
 @media (max-width: 900px) { .panel .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .layer-legend { font-size: 11.5px; } }
 .panel .tabs, .panel .panel-h { flex: none; }
+
+/* Мережа і зв'язок */
+.net-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 6px 0; }
+.net-link { border: 1px solid var(--line); border-radius: 12px; padding: 9px 11px; background: var(--panel-2); position: relative; }
+.net-link .nl-h { display: flex; justify-content: space-between; gap: 6px; align-items: baseline; }
+.net-link .nl-st { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 8px; background: var(--line); white-space: nowrap; }
+.net-link.active { border-color: color-mix(in srgb, var(--good) 60%, transparent); }
+.net-link.active .nl-st { background: var(--good); color: #062014; }
+.net-link.down { opacity: .75; border-color: color-mix(in srgb, var(--bad) 55%, transparent); }
+.net-link.down .nl-st { background: var(--bad); color: #fff; }
+.net-link .nl-cap { font-size: 18px; font-weight: 700; margin-top: 4px; }
+.net-kpis .kpi .v { font-size: 20px; }

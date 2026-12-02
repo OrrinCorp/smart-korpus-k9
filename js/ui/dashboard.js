@@ -119,7 +119,7 @@ SK.dashboard = (function () {
       if (part.indexOf('inst=') === 0) { var iid = decodeURIComponent(part.slice(5)); setTimeout(function () { ui.wCab = iid.split('/')[0]; setTab('wiring'); SK.adminTabs.focusInst(iid); }, 150); }   // #wiring&admin&inst=ЩА-А2/KR1
     });
     if (hp.indexOf('plan') >= 0) setTimeout(function () { $('#planBtn').click(); }, 100);   // index.html#overview&admin&plan
-    if (/^(overview|control|rooms|events|scenarios|comfort|security|access|logs|energy|power|wiring|territory|equipment|settings|devices)$/.test(hashTab)) setTab(hashTab === 'devices' ? 'equipment' : hashTab);
+    if (/^(overview|control|rooms|events|scenarios|comfort|security|access|logs|energy|power|network|wiring|territory|equipment|settings|devices)$/.test(hashTab)) setTab(hashTab === 'devices' ? 'equipment' : hashTab);
     if (hashTab === 'devices') setDevCats(Object.keys(DEV.CATS));
     /* index.html#room=А-305 — одразу відкрити модель кімнати */
     if (/^room=/.test(hashTab)) { var rid = findRoom(decodeURIComponent(hashTab.slice(5))); if (rid) setTimeout(function () { SK.RoomView.open(rid); }, 200); }
@@ -134,11 +134,12 @@ SK.dashboard = (function () {
     { id: 'climate', icon: 'thermo', name: 'Клімат', sub: 'Температура, CO₂, освітлення', tabs: ['comfort'] },
     { id: 'sec', icon: 'shield', name: 'Безпека', sub: 'Сповіщення, доступ за відбитком, журнали', tabs: ['security', 'access', 'logs'] },
     { id: 'energy', icon: 'bolt', name: 'Енергія', sub: 'Споживання й резервне живлення', tabs: ['energy', 'power'] },
+    { id: 'net', icon: 'network', name: 'Зв’язок', sub: 'Канали Інтернету, трафік, резервування', tabs: ['network'] },
     { id: 'infra', icon: 'chip', name: 'Техніка', sub: 'Пристрої, комутація, територія', tabs: ['equipment', 'wiring', 'territory'] },
     { id: 'cfg', icon: 'gear', name: 'Система', sub: 'Налаштування прототипу', tabs: ['settings'] }
   ];
   var TAB_ICON = { overview: 'home', control: 'sliders', scenarios: 'layers', rooms: 'calendar', events: 'megaphone', comfort: 'thermo',
-    security: 'bell', access: 'finger', logs: 'doc', energy: 'chart', power: 'battery', equipment: 'radar', wiring: 'cable', territory: 'car', settings: 'gear' };
+    security: 'bell', access: 'finger', logs: 'doc', energy: 'chart', power: 'battery', network: 'network', equipment: 'radar', wiring: 'cable', territory: 'car', settings: 'gear' };
   function tabName(t) { var b = document.querySelector('#tabs button[data-tab="' + t + '"]'); return b ? b.firstChild.textContent.trim() : t; }
   function groupOf(t) { for (var i = 0; i < NAV.length; i++) if (NAV[i].tabs.indexOf(t) >= 0) return NAV[i].id; return 'home'; }
   function navGroup(id) { return NAV.filter(function (x) { return x.id === id; })[0]; }
@@ -229,7 +230,7 @@ SK.dashboard = (function () {
   /* ---------- Що бачить кожна роль ---------- */
   var ALL = ['guest', 'responsible', 'admin'], STAFF = ['responsible', 'admin'], ADM = ['admin'];
   var TAB_ROLES = { overview: ALL, rooms: ALL, events: ALL, comfort: ALL, energy: STAFF, territory: ALL,
-    control: STAFF, scenarios: STAFF, security: STAFF, access: STAFF, logs: STAFF, power: STAFF, wiring: ADM, equipment: ADM, settings: ADM };
+    control: STAFF, scenarios: STAFF, security: STAFF, access: STAFF, logs: STAFF, power: STAFF, network: STAFF, wiring: ADM, equipment: ADM, settings: ADM };
   /* Категорії пристроїв на карті: гість — не бачить, відповідальна особа — без мережі/живлення */
   var CAT_ROLES = { guest: [], responsible: ['sensors', 'control', 'boards', 'access', 'safety', 'territory'], admin: null };
   function tabAllowed(t) { return (TAB_ROLES[t] || ADM).indexOf(role()) >= 0; }
@@ -265,6 +266,7 @@ SK.dashboard = (function () {
 
   function setTab(t) {
     if (!tabAllowed(t)) t = 'overview';
+    if (ui.tab === 'network' && t !== 'network' && viewer && SK.netTab) SK.netTab.leave();
     if (ui.tab === 'wiring' && t !== 'wiring' && viewer) { viewer.setFocus(null); viewer.setWiring(null); SK.adminTabs.clearFocus(); SK.adminTabs.hideTrays(); }
     ui.tab = t;
     ui.lastIn[groupOf(t)] = t;
@@ -519,7 +521,7 @@ SK.dashboard = (function () {
     if (soft && ae && p.contains(ae) && /INPUT|SELECT|TEXTAREA/.test(ae.tagName)) return; // не заважаємо введенню
     if (soft && pressing) return;
     var scroll = p.scrollTop;
-    var fn = { overview: overview, rooms: rooms, comfort: comfort, security: security, energy: energy, territory: territory, equipment: equipment, settings: settings, logs: SK.logsTab && SK.logsTab.render }[ui.tab] || (SK.adminTabs || {})[ui.tab];
+    var fn = { overview: overview, rooms: rooms, comfort: comfort, security: security, energy: energy, territory: territory, equipment: equipment, settings: settings, network: SK.netTab && SK.netTab.render, logs: SK.logsTab && SK.logsTab.render }[ui.tab] || (SK.adminTabs || {})[ui.tab];
     /* Періодичне оновлення не повинно стирати те, що користувач уже ввів у поля форми */
     var dirty = {};
     if (fromTick) U.$all('input[id], textarea[id]', p).forEach(function (i) {

@@ -341,7 +341,7 @@ SK.Viewer = function (container, opts) {
   /* Кабельні траси: лотки (під стелею коридорів), стояки (у сходових клітках біля шаф), траншея до території.
      segs = [{a:{x,y,z}, b:{x,y,z}, kind:'tray'|'link'|'riser'|'trench', floor}] ; null — прибрати */
   var trayGroup = new THREE.Group(); scene.add(trayGroup);
-  var TRAY_COL = { tray: 0x5f7f8f, link: 0x5f7f8f, riser: 0x22c3dd, trench: 0x9a7b55 };
+  var TRAY_COL = { tray: 0x5f7f8f, link: 0x5f7f8f, riser: 0x22c3dd, trench: 0x9a7b55, isp1: 0xf59e0b, isp2: 0xc084fc };
   this.setTrays = function (list) {
     while (trayGroup.children.length) { var c = trayGroup.children.pop(); c.geometry.dispose(); }
     (list || []).forEach(function (sg) {
