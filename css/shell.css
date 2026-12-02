@@ -318,3 +318,7 @@ table.t tr.warn-row td { background: color-mix(in srgb, var(--warn) 9%, transpar
 .net-link.down .nl-st { background: var(--bad); color: #fff; }
 .net-link .nl-cap { font-size: 18px; font-weight: 700; margin-top: 4px; }
 .net-kpis .kpi .v { font-size: 20px; }
+/* Параметри надійності й кошторису (розділ «Мережа і зв'язок») */
+.np-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px 10px; }
+.np-grid label { display: flex; flex-direction: column; gap: 2px; color: var(--muted); }
+.np-grid input { font: inherit; color: var(--text); }

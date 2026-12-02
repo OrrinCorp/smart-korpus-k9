@@ -119,6 +119,69 @@ SK.netTab = (function () {
     }).join('') + '</tbody></table><div class="small muted">Умови договорів: оптичний ввід з окремою трасою, гарантована смуга (не «до»), SLA з часом відновлення, ' +
       'резервне живлення власних вузлів, статичні IP. Доступність за адресою корпусу й незалежність трас підтверджуються технічними умовами провайдерів.</div></details>';
 
+    /* ---- VLAN і IP-адреси ---- */
+    var NP = SK.netplan, pl = NP.plan(), canEd = SEC.can('scenario');
+    h += '<details class="sec" data-key="nt-vlan"><summary><h3>VLAN і IP-адреси</h3></summary>' +
+      '<div class="small">Мережа корпусу поділена на ' + pl.length + ' віртуальних мереж (VLAN) у просторі <b>10.9.0.0/16</b> (9 — номер корпусу). ' +
+      'Розмір кожної підмережі = кількість пристроїв з моделі × ' + '1,3 (запас) + 10 службових адрес. Шлюз кожного VLAN — <b>.1</b> на UniFi Gateway Enterprise.</div>' +
+      '<div class="tw"><table class="t" style="margin-top:6px"><thead><tr><th>VLAN</th><th>Призначення</th><th>Підмережа</th></tr></thead><tbody>' +
+      pl.map(function (v) {
+        return '<tr><td><b>' + v.id + '</b></td><td class="small"><b>' + esc(v.name) + '</b><div class="muted">' + esc(v.who) + '</div></td><td class="small" style="white-space:nowrap">' + v.net +
+          '<div class="muted">шлюз ' + v.gw + '<br>' + v.need + ' з ' + (v.hosts - 10) + ' адрес (' + Math.round(v.fill * 100) + ' %)<br>' + esc(v.dhcp) + '</div></td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<h4 style="margin:10px 0 4px">Хто з ким може зв’язуватися</h4><ul class="small">' + NP.ISOLATION.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
+      '<h4 style="margin:10px 0 4px">Статичні адреси інфраструктури</h4><div class="tw"><table class="t"><tbody>' + NP.statics().map(function (r) {
+        return '<tr><td class="small">' + esc(r[0]) + '</td><td class="small muted">' + esc(r[1]) + '</td><td class="small" style="white-space:nowrap"><b>' + esc(r[2]) + '</b></td><td class="small muted">' + esc(r[3]) + '</td></tr>';
+      }).join('') + '</tbody></table></div><div class="small muted">Порти комутаторів шаф: доступ (access) у VLAN пристрою, аплінки до ядра й точки Wi-Fi — транк (802.1Q). ' +
+      'Wi-Fi: окремі мережі (SSID) для студентів (VLAN 70), персоналу (VLAN 50) і гостей (VLAN 80).</div></details>';
+
+    /* ---- Надійність ---- */
+    var R = NP.reliability(), pp = R.p;
+    function inp(k, step, w) { return '<input type="number" class="np-in" data-np="' + k + '" value="' + pp[k] + '" step="' + step + '" style="width:' + (w || 78) + 'px"' + (canEd ? '' : ' disabled') + '>'; }
+    function kfmt(k) { return U.fmt(k * 100, k > 0.9999 ? 4 : k > 0.999 ? 3 : 2) + ' %'; }
+    function dfmt(d) { return d.h >= 1 ? U.fmt(d.h, 1) + ' год' : Math.round(d.min) + ' хв'; }
+    h += '<details class="sec" data-key="nt-rel"><summary><h3>Надійність каналів (коефіцієнт готовності)</h3></summary>' +
+      '<div class="small">Коефіцієнт готовності K — частка часу, коли послуга доступна. Простій за рік = (1 − K) × 8760 год. ' +
+      'Канали працюють паралельно (послуга є, поки працює хоч один), шлюз і ядро — послідовно (потрібні обидва).</div>' +
+      '<pre class="small" style="white-space:pre-wrap;margin:6px 0">K(обладнання) = MTBF / (MTBF + MTTR)\nK(паралельно) = 1 − (1 − K₁)(1 − K₂)…\nK(послуги) = K(каналів) × K(шлюзу) × K(ядра)</pre>' +
+      '<div class="tw"><table class="t"><thead><tr><th>Рівень послуги</th><th>Через</th><th style="text-align:right">K</th><th style="text-align:right">Простій за рік</th></tr></thead><tbody>' +
+      R.levels.map(function (l) {
+        return '<tr><td class="small"><b>' + esc(l.name) + '</b></td><td class="small muted">' + esc(l.via) + '</td><td class="small" style="text-align:right">' + kfmt(l.k) +
+          '<div class="muted">з комутатором шафи ' + kfmt(l.kUser) + '</div></td><td class="small" style="text-align:right;color:' + (l.down.h > 8 ? 'var(--warn)' : 'var(--good)') + '">' + dfmt(l.down) + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<div class="small" style="margin-top:6px">Без резервування (лише ввід 1) корпус був би без Інтернету ≈ <b>' + dfmt(R.single.down) + '</b> на рік; із другою оптикою навчання переривається лише на ≈ <b>' +
+      dfmt(R.levels[1].down) + '</b>, а система корпусу з модемами — на ≈ <b>' + dfmt(R.levels[2].down) + '</b>.</div>' +
+      '<h4 style="margin:10px 0 4px">Вихідні дані' + (canEd ? ' (можна змінити — підставте SLA з договорів)' : '') + '</h4><div class="np-grid small">' +
+      '<label>Ввід 1 · Vega, K, %' + inp('k1', 0.01) + '</label><label>Ввід 2 · Датагруп, K, %' + inp('k2', 0.01) + '</label><label>Один модем 4G, K, %' + inp('klte', 0.1) + '</label>' +
+      '<label>Шлюз, MTBF, год' + inp('mtbfGw', 10000, 96) + '</label><label>Ядро, MTBF, год' + inp('mtbfCore', 10000, 96) + '</label><label>Комутатор шафи, MTBF, год' + inp('mtbfSw', 10000, 96) + '</label>' +
+      '<label>Час заміни (MTTR), год' + inp('mttr', 1) + '</label></div>' +
+      '<div class="small muted">K шлюзу ' + kfmt(R.Kgw) + ', ядра ' + kfmt(R.Kcore) + ', комутатора шафи ' + kfmt(R.Ksw) + '. Типові значення: SLA оптики 99,5 %, мобільний канал 98 % (відключення світла на базових станціях), ' +
+      'MTTR 4 год — запасні шлюз, ядро й комутатор лежать у серверній. Припущення: аварії каналів незалежні (тому вводи йдуть різними трасами від різних провайдерів).</div></details>';
+
+    /* ---- Кошторис ---- */
+    var C = NP.cost(), uah = function (v) { return U.fmt(Math.round(v), 0) + ' грн'; };
+    h += '<details class="sec" data-key="nt-cost"><summary><h3>Кошторис мережевої частини</h3></summary>' +
+      '<div class="kpis" style="margin-top:6px">' + kpi(uah(C.capex), 'обладнання, кабель і монтаж (разово)', 'var(--accent)') + kpi(uah(C.month), 'зв’язок щомісяця') + kpi(uah(C.firstYear), 'перший рік разом') + '</div>' +
+      '<div class="tw"><table class="t"><thead><tr><th>Позиція</th><th style="text-align:right">К-сть</th><th style="text-align:right">Ціна, грн</th><th style="text-align:right">Сума, грн</th></tr></thead><tbody>' +
+      C.items.map(function (x) {
+        return '<tr><td class="small">' + esc(x.name) + '<div class="muted">' + (x.src ? '<a href="' + esc(x.src) + '" target="_blank" rel="noopener">' + esc(x.how) + ' ↗</a>' : '<span class="src-ref">' + esc(x.how) + '</span>') + '</div></td>' +
+          '<td class="small" style="text-align:right">' + x.q + '</td><td class="small" style="text-align:right">' + U.fmt(Math.round(x.u), 0) + '</td><td class="small" style="text-align:right">' + U.fmt(Math.round(x.sum), 0) + '</td></tr>';
+      }).join('') +
+      '<tr><td class="small"><b>Обладнання й кабель</b></td><td></td><td></td><td class="small" style="text-align:right"><b>' + U.fmt(Math.round(C.equipment), 0) + '</b></td></tr>' +
+      '<tr><td class="small">Монтаж і пусконалагодження, ' + C.p.mount + ' %</td><td></td><td></td><td class="small" style="text-align:right">' + U.fmt(Math.round(C.mount), 0) + '</td></tr>' +
+      '<tr><td class="small"><b>Разом разово (CAPEX)</b></td><td></td><td></td><td class="small" style="text-align:right"><b>' + U.fmt(Math.round(C.capex), 0) + '</b></td></tr></tbody></table></div>' +
+      '<h4 style="margin:10px 0 4px">Щомісячні платежі</h4><table class="t"><tbody>' + C.opex.map(function (x) {
+        return '<tr><td class="small">' + esc(x.name) + '<div class="muted"><span class="src-ref">оцінка</span> ' + esc(x.how) + '</div></td><td class="small" style="text-align:right">' + uah(x.m) + '</td></tr>';
+      }).join('') + '<tr><td class="small"><b>Разом на місяць / на рік</b></td><td class="small" style="text-align:right"><b>' + uah(C.month) + '</b><div class="muted">' + uah(C.year) + '</div></td></tr></tbody></table>' +
+      '<h4 style="margin:10px 0 4px">Параметри' + (canEd ? ' (можна змінити)' : '') + '</h4><div class="np-grid small">' +
+      '<label>Курс, грн за $' + inp('usd', 0.1) + '</label><label>Націнка до цін Ubiquiti, ×' + inp('imp', 0.05) + '</label><label>Монтаж, %' + inp('mount', 1) + '</label>' +
+      '<label>Ввід 1, грн/міс за Гбіт/с' + inp('isp1Gb', 500, 96) + '</label><label>Ввід 2, грн/міс за Гбіт/с' + inp('isp2Gb', 500, 96) + '</label><label>SIM модема, грн/міс' + inp('sim', 50) + '</label></div>' +
+      (canEd ? '<button class="btn small" id="npReset" style="margin-top:6px">Повернути типові значення</button>' : '') +
+      '<div class="small muted" style="margin-top:6px">Кількості — з моделі корпусу (реєстр пристроїв, кабельні траси з запасом). Ціни Ubiquiti — магазин виробника в США, перераховані за курсом ' +
+      '<a href="' + esc(C.SRC.rate) + '" target="_blank" rel="noopener">≈ ' + C.p.usd + ' грн/$ ↗</a> з націнкою × ' + C.p.imp + ' (ПДВ і доставка). ' +
+      'Абонплата за гарантовану смугу — оцінка: публічних цін на канали 2–3 Гбіт/с немає, бізнес-тарифи провайдерів починаються від 1 000–7 500 грн/міс ' +
+      '(<a href="' + esc(C.SRC.isp) + '" target="_blank" rel="noopener">приклад ↗</a>); точні суми — з комерційних пропозицій Vega і Датагруп. Шафи, ДБЖ і електроживлення — у розділі «Живлення», сюди не входять.</div></details>';
+
     /* ---- Локальна мережа ---- */
     var L = N.lan(date);
     h += '<details class="sec" data-key="nt-lan"><summary><h3>Локальна мережа: шафи поверхів</h3></summary><table class="t"><thead><tr><th>Шафа</th><th>PoE-комутатори (порти · PoE)</th><th style="text-align:right">Пік аплінку</th></tr></thead><tbody>' +
@@ -165,6 +228,7 @@ SK.netTab = (function () {
     SK.charts.stack(ch, served ? served.points : pts, layers, { now: isToday ? m : null, scale: unitK, unit: unitK === 1000 ? 'Гбіт/с' : 'Мбіт/с',
       threshold: view ? (st.dir === 'ul' ? view.ul : view.dl) / unitK : null, label: 'Трафік корпусу за добу, ' + dirName });
     D().bindRoomRows(p);
+    p.querySelectorAll('.np-in').forEach(function (el) { el.onchange = function () { SK.netplan.set(el.dataset.np, el.value === '' ? null : +el.value); D().renderPanel(); }; });
     $('#ntDate', p).onchange = function (e) { st.date = e.target.value; D().renderPanel(); };
     $('#ntDir', p).onchange = function (e) { st.dir = e.target.value; D().renderPanel(); };
     $('#ntView', p).onchange = function (e) { st.view = e.target.value; D().renderPanel(); };
@@ -178,6 +242,7 @@ SK.netTab = (function () {
         D().renderPanel();
       }
       if (b.id === 'netShow') showOnMap();
+      if (b.id === 'npReset') { SK.netplan.reset(); U.toast('Параметри надійності й кошторису — типові'); D().renderPanel(); }
     };
   }
   function showOnMap() {
