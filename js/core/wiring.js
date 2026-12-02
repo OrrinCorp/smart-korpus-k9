@@ -187,8 +187,8 @@ SK.wiring = (function () {
       for (var i = 1; i < pts.length; i++) { var sg = seg(pts[i - 1], pts[i], 'isp' + id, { block: 'A', floor: 0, name: name }); len += sg.len; }
       out.push({ id: 'ISP' + id, name: name, len: Math.round(len + 3), pts: pts.map(function (p) { return { x: p[0], y: p[1], z: p[2] }; }) });
     }
-    line(1, 'Ввід 1 (основний провайдер): захід → західний фасад → серверна', [[r.x0 - 14, cy - 1, zg], [r.x0, cy - 1, zg], [r.x0, cy - 1, zf], [r.x0 + 0.8, cy - 1, zf]]);
-    line(2, 'Ввід 2 (резервний провайдер): південь → південний фасад → канал у підлозі → серверна', [[cx, -24, zg], [cx, -10, zg], [cx, -10, zf], [cx, r.y0 + 0.6, zf]]);
+    line(1, 'Ввід 1 (Vega Telecom): захід → західний фасад → серверна', [[r.x0 - 14, cy - 1, zg], [r.x0, cy - 1, zg], [r.x0, cy - 1, zf], [r.x0 + 0.8, cy - 1, zf]]);
+    line(2, 'Ввід 2 (Датагруп-Volia): південь → південний фасад → канал у підлозі → серверна', [[cx, -24, zg], [cx, -10, zg], [cx, -10, zf], [cx, r.y0 + 0.6, zf]]);
     return out;
   })();
   function P(n) { return { x: nodes[n].x, y: nodes[n].y, z: nodes[n].z }; }

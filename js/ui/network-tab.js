@@ -11,13 +11,12 @@ SK.netTab = (function () {
   }
   function pct(x) { return Math.round(x * 100) + ' %'; }
 
-  /* Провайдери м. Чернівці (оптика для бізнесу). Наявність послуги за адресою корпусу й незалежність трас
-     треба підтвердити технічними умовами провайдерів. */
+  /* Обрані провайдери. Остаточна наявність послуги за адресою корпусу й незалежність трас — технічними умовами провайдерів. */
   var PROVIDERS = [
-    { name: 'Vega Telecom', role: 'Основний (ввід 1)', what: 'Виділена лінія для бізнесу: від 1 до 1000 Мбіт/с, індивідуальні канали до 10 Гбіт/с; моніторинг 24/7; учасник UA-IX, DTEL-IX, AMS-IX, DE-CIX', url: 'https://vega.ua/eng/for_office/meganet' },
-    { name: 'Київстар Бізнес', role: 'Резервний (ввід 2)', what: 'Національний оператор із власною магістраллю (незалежна від міського провайдера інфраструктура); захист від DDoS для бізнес-клієнтів; також оператор SIM для модема 5G/4G', url: 'https://zaxid.net/kiyivstar_biznes_proponuye_kliyentam_poslugu_zahistu_vid_ddos_atak_n1517622' },
-    { name: 'Укртелеком', role: 'Альтернатива для вводу 2', what: 'Національний оператор, офіс у Чернівцях на вул. Університетській (поруч з університетом)', url: 'https://bankchart.com.ua/spravochniki/kompanii/40/11' },
-    { name: 'Langate', role: 'Альтернатива (місцевий)', what: 'Оптика до 1000 Мбіт/с; у відгуках — працює під час відключень світла (резервне живлення вузлів)', url: 'https://top20.ua/cv/dim-i-pobut/telebachennya-ta-internet-provayderi/langeyt.html' }
+    { name: 'Vega Telecom', role: 'Ввід 1 · основна оптика, 3 Гбіт/с', what: 'Чернівецький оператор з власною оптичною мережею: виділена лінія, індивідуальні канали до 10 Гбіт/с, SLA в договорі, підтримка 24/7, пірінг UA-IX, DE-CIX, AMS-IX. Порт 10G SFP+ на шлюзі.', url: 'https://vega.ua/eng/for_office/meganet' },
+    { name: 'Датагруп-Volia', role: 'Ввід 2 · друга оптика, 2 Гбіт/с', what: 'Всеукраїнський оператор з власною магістраллю (незалежна від Vega інфраструктура): гарантована швидкість і SLA, захищений вузол доступу, захист від DDoS. Ввід з півдня, іншою трасою.', url: 'https://datagroup.ua/en/smb/internet/fiksovaniy-internet' },
+    { name: 'Київстар', role: 'Модем 1 · 4G (5G після запуску)', what: 'SIM для бізнесу в UniFi 5G Max біля вікна серверної; оператор, не пов’язаний з жодним оптичним вводом.', url: 'https://kyivstar.ua/business' },
+    { name: 'Vodafone', role: 'Модем 2 · 4G (5G після запуску)', what: 'SIM у другому UniFi 5G Max. Vega Telecom входить до групи Vodafone Україна, тому незалежним від вводу 1 вважається модем Київстар.', url: 'https://www.vodafone.ua/business' }
   ];
   var LINKS = [
     ['Google Meet: вимоги до каналу (1080p — до 3,6 Мбіт/с, середнє на учасника 1 / 1,3 Мбіт/с)', 'https://support.google.com/a/answer/1279090'],
@@ -45,8 +44,8 @@ SK.netTab = (function () {
       kpi('2 × 4G/5G', 'модеми Київстар + Vodafone, ≈ ' + M(z.lte.dl) + ' вниз') + '</div>';
 
     /* ---- Стан каналів ---- */
-    h += '<h3>Канали Інтернету</h3><div class="net-links">' + linkCard('Ввід 1 · основна оптика', 'Провайдер 1, західний фасад', M(z.main), cur === 'normal' ? 'active' : 'down') +
-      linkCard('Ввід 2 · друга оптика', 'Провайдер 2, південна траса', M(z.second), cur === 'isp1' ? 'active' : cur === 'isp12' ? 'down' : 'standby') +
+    h += '<h3>Канали Інтернету</h3><div class="net-links">' + linkCard('Ввід 1 · Vega Telecom', 'основна оптика, західний фасад', M(z.main), cur === 'normal' ? 'active' : 'down') +
+      linkCard('Ввід 2 · Датагруп-Volia', 'друга оптика, південна траса', M(z.second), cur === 'isp1' ? 'active' : cur === 'isp12' ? 'down' : 'standby') +
       linkCard('2 × UniFi 5G Max', 'Київстар + Vodafone (зараз 4G)', '≈ ' + M(z.lte.dl) + ' / ' + M(z.lte.ul), cur === 'isp12' ? 'active' : 'standby') + '</div>' +
       '<div class="small muted">Перемикання — шлюз UniFi Gateway Enterprise (режим резервування: працює основний, при обриві — наступний за пріоритетом). ' +
       'Обидва оптичні вводи заходять у серверну А-002 різними трасами, щоб одне пошкодження не обірвало обидва.</div>';
@@ -114,10 +113,10 @@ SK.netTab = (function () {
       'Клас 1 обслуговується першим, клас 4 (оновлення, резервні копії) відкладається. На 4G трансляції пар переходять у 720p (≈ 1,7 Мбіт/с за Google Meet), Wi-Fi студентів обмежується.</div></details>';
 
     /* ---- Провайдери ---- */
-    h += '<details class="sec" data-key="nt-isp"><summary><h3>Провайдери (Чернівці)</h3></summary><table class="t"><tbody>' + PROVIDERS.map(function (x) {
+    h += '<details class="sec" data-key="nt-isp"><summary><h3>Провайдери</h3></summary><table class="t"><tbody>' + PROVIDERS.map(function (x) {
       return '<tr><td class="small"><b>' + esc(x.name) + '</b><div class="muted">' + esc(x.role) + '</div></td><td class="small">' + esc(x.what) +
-        ' <a href="' + esc(x.url) + '" target="_blank" rel="noopener">джерело ↗</a></td></tr>';
-    }).join('') + '</tbody></table><div class="small muted">Вимоги до провайдерів: оптичний ввід з окремою трасою, гарантована смуга (не «до»), SLA з часом відновлення, ' +
+        ' <a href="' + esc(x.url) + '" target="_blank" rel="noopener">сайт ↗</a></td></tr>';
+    }).join('') + '</tbody></table><div class="small muted">Умови договорів: оптичний ввід з окремою трасою, гарантована смуга (не «до»), SLA з часом відновлення, ' +
       'резервне живлення власних вузлів, статичні IP. Доступність за адресою корпусу й незалежність трас підтверджуються технічними умовами провайдерів.</div></details>';
 
     /* ---- Локальна мережа ---- */

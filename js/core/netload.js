@@ -186,8 +186,8 @@ SK.netload = (function () {
   function scenarios(date) {
     var z = sizing(date);
     return {
-      normal: { id: 'normal', name: 'Норма: основна оптика', dl: z.main, ul: z.main, via: 'Провайдер 1 (оптика, ввід 1)' },
-      isp1: { id: 'isp1', name: 'Обрив вводу 1: друга оптика', dl: z.second, ul: z.second, via: 'Провайдер 2 (оптика, ввід 2, інша траса)' },
+      normal: { id: 'normal', name: 'Норма: основна оптика', dl: z.main, ul: z.main, via: 'Vega Telecom (оптика, ввід 1)' },
+      isp1: { id: 'isp1', name: 'Обрив вводу 1: друга оптика', dl: z.second, ul: z.second, via: 'Датагруп-Volia (оптика, ввід 2, інша траса)' },
       isp12: { id: 'isp12', name: 'Обрив обох оптичних вводів: 2 × 4G/5G', dl: z.lte.dl, ul: z.lte.ul, via: 'Модеми 5G Max: Київстар + Vodafone (зараз 4G)' }
     };
   }
