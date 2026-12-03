@@ -29,7 +29,7 @@ SK.dashboard = (function () {
       cardInset: function () { return SK.phone && SK.phone.active() ? 0 : Math.min(340, ($('#roomCard') || {}).offsetWidth || 320) + 12; },
       deviceTip: function (d) {
         var s = DS.state(d, now());
-        return DEV.KINDS[d.kind].icon + ' <b>' + esc(d.name) + '</b>' + (d.model ? '<br><span class="mdl">' + esc(d.model) + '</span>' : '') + '<br>' + esc(d.room || d.label || '') + (s.value ? ' · ' + esc(s.value) : '') +
+        return DEV.KINDS[d.kind].icon + ' <b>' + esc(d.name) + '</b>' + (d.model ? '<div class="tip-mdl">Модель: <b>' + esc(d.model) + '</b></div>' : '<br>') + esc(d.room || d.label || '') + (s.value ? ' · ' + esc(s.value) : '') +
           '<br><span class="lvl ' + DS.STATUS[s.status].lvl + '">' + DS.STATUS[s.status].name + '</span><br><span class="muted">клік — картка · подвійний клік — наблизити</span>';
       },
       onDeviceSelect: function (d) {

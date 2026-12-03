@@ -335,54 +335,6 @@ SK.Viewer = function (container, opts) {
       blockLabels.forEach(function (l) { l.visible = false; });
       zoneLabels.forEach(function (l) { l.visible = false; });
     } else zoneLabels.forEach(function (l) { l.visible = true; });
-    syncModelLabels();
-  }
-
-  /* Підписи моделей над пристроями виділеного приміщення (один клік по аудиторії) */
-  var mdlGroup = new THREE.Group(); scene.add(mdlGroup);
-  var mdlFor = null;
-  function modelLabel(lines) {
-    var W = 360, LH = 40, c = document.createElement('canvas'); c.width = W; c.height = 12 + LH * lines.length;
-    var g = c.getContext('2d'), dk = dark(), px = 26, tw = 0;
-    g.font = 'bold ' + px + 'px Arial';
-    lines.forEach(function (t) { while (g.measureText(t).width > W - 24 && px > 13) { px -= 1; g.font = 'bold ' + px + 'px Arial'; } });
-    lines.forEach(function (t) { tw = Math.max(tw, g.measureText(t).width); });
-    tw = Math.min(W - 4, tw + 22);
-    g.fillStyle = dk ? 'rgba(14,22,32,.93)' : 'rgba(255,255,255,.95)'; roundRect(g, (W - tw) / 2, 3, tw, c.height - 6, 10); g.fill();
-    g.strokeStyle = dk ? '#22c3dd' : '#0e8aa6'; g.lineWidth = 2; roundRect(g, (W - tw) / 2, 3, tw, c.height - 6, 10); g.stroke();
-    g.fillStyle = dk ? '#e4edf3' : '#14212b'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    lines.forEach(function (t, i) { g.fillText(t, W / 2, 6 + LH * i + LH / 2); });
-    var tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding;
-    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-    sp.renderOrder = 11; sp.scale.set(3.3, 3.3 * c.height / W, 1); return sp;
-  }
-  /* Пристрої, що стоять поруч (≤ 1,3 м у плані), отримують один спільний підпис — без накладань */
-  function syncModelLabels() {
-    var key = isolated && devCats && !focus ? isolated + '|' + devCats.join(',') + '|' + dark() + '|' + plan : null;
-    if (key !== mdlFor) {
-      while (mdlGroup.children.length) { var o = mdlGroup.children.pop(); o.material.map.dispose(); o.material.dispose(); }
-      mdlFor = key;
-      if (key && SK.models) {
-        var groups = [];
-        devSprites.forEach(function (sp) {
-          var d = sp.userData.device; if (d.room !== isolated || !d.model || devCats.indexOf(d.cat) < 0) return;
-          var gr = groups.filter(function (x) { return Math.hypot(x.x - d.x, x.y - d.y) <= 1.3; })[0];
-          if (!gr) groups.push(gr = { x: d.x, y: d.y, sps: [], models: [] });
-          gr.sps.push(sp); if (gr.models.indexOf(d.model) < 0) gr.models.push(d.model);
-        });
-        groups.forEach(function (gr, k) {
-          var l = modelLabel(gr.models); l.userData = { sps: gr.sps, k: k }; mdlGroup.add(l);
-        });
-      }
-    }
-    mdlGroup.children.forEach(function (l) {
-      var sps = l.userData.sps, top = sps[0];
-      sps.forEach(function (x) { if (x.position.y > top.position.y) top = x; });
-      l.visible = sps.some(function (x) { return x.visible; });
-      var h = l.scale.y / 2;
-      if (plan) l.position.set(top.position.x, top.position.y + 0.5, top.position.z - 0.75 - h);     // у «Плані» — над значком на екрані
-      else l.position.set(top.position.x, top.position.y + 0.7 + h + (l.userData.k % 2) * 0.35, top.position.z);
-    });
   }
 
   var focus = null, focusGroup = new THREE.Group(); scene.add(focusGroup);
@@ -839,8 +791,6 @@ SK.Viewer = function (container, opts) {
     flyTo(c, dist);
   }
   this.getIsolated = function () { return isolated; };
-  /* Підписи моделей над пристроями виділеного приміщення: [{text, visible}] — для перевірок */
-  this.modelLabels = function () { return mdlGroup.children.map(function (l) { return { n: l.userData.sps.length, visible: l.visible }; }); };
   /* «Розібрані» поверхи: кожен поверх піднято, щоб було видно всі */
   this.setExplode = function (on) { exploded = !!on; clearRoute(); self.setWiring(null); applyVisibility(); if (on) flyTo(new THREE.Vector3(0, 14, -24), 150 * fitK()); };
   this.setLabelsAll = function (on) { labelsAll = !!on; applyVisibility(); };

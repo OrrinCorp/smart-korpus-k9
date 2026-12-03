@@ -237,25 +237,33 @@
     assert(W.SK.logs.SENSOR_HEAD.indexOf('Модель') >= 0 && rows[0] && rows[0].indexOf('Belimo P-22RT') >= 0, 'модель не в CSV датчиків');
     return 'моделей у реєстрі: ' + Object.keys(M.BY_KIND).length + '; CO₂ ' + d.id + ' → ' + d.model;
   });
-  T('models', 'Один клік по аудиторії: лише вона, її пристрої й підписи моделей (3D і «План»); клік повз — назад', async function () {
+  T('models', 'Один клік по аудиторії: лише вона і її пристрої; модель — у підказці й картці датчика, без підписів над значками', async function () {
     await load({ role: 'responsible' }); clean();
     var V = DB().viewer, before = DB().ui.devCats;
     V.select('А-205', true); await sleep(500);
     assert(V.getIsolated() === 'А-205', 'приміщення не виділено');
     assert(DB().ui.devCats && DB().ui.devCats.indexOf('sensors') >= 0, 'пристрої не показано');
     assert(DB().ui.devCats.indexOf('infra') < 0, 'відповідальна особа бачить інфраструктуру');
-    var ml = V.modelLabels(); assert(ml.length >= 4 && ml.every(function (x) { return x.visible; }), 'підписів моделей: ' + ml.length);
+    assert(!V.modelLabels, 'над значками не має бути підписів моделей');
     has('#roomCard', /А-205/);
-    await click('#planBtn', 500); assert(V.isPlan() && V.getIsolated() === 'А-205' && V.modelLabels().some(function (x) { return x.visible; }), 'у «Плані» підписи зникли');
-    V.select('А-207', true); await sleep(400); assert(V.getIsolated() === 'А-207', 'інше приміщення не виділилось');
+    var d = W.SK.devicesI3.devices.filter(function (x) { return x.kind === 'pir' && x.room === 'А-205'; })[0];
+    V.selectDevice(d, true); await sleep(300); has('#roomCard', /Модель/); has('#roomCard', /Dahua ARD1112C/);
+    /* підказка при наведенні: та сама функція, що й для карти */
+    var cv = $('#viewer canvas'), r = cv.getBoundingClientRect(), found = false;
+    for (var gx = 0.1; gx < 0.95 && !found; gx += 0.05) for (var gy = 0.15; gy < 0.9 && !found; gy += 0.05) {
+      cv.dispatchEvent(new W.PointerEvent('pointermove', { bubbles: true, clientX: r.left + r.width * gx, clientY: r.top + r.height * gy, pointerType: 'mouse' }));
+      await sleep(45); var tp = $('.viewer-tip'); if (tp && !tp.hidden && /Модель:/.test(tp.textContent)) found = tp.textContent;
+    }
+    assert(found, 'немає моделі в підказці при наведенні на значок');
+    await click('#planBtn', 500); assert(V.isPlan() && V.getIsolated() === 'А-205', '«План» скинув виділення');
     V.select(null, true); await sleep(400);
-    assert(!V.getIsolated() && DB().ui.devCats === before && V.modelLabels().length === 0, 'клік повз не повернув вигляд');
+    assert(!V.getIsolated() && DB().ui.devCats === before, 'клік повз не повернув вигляд');
     await click('#view3d', 300);
     await change('#role', 'guest', 300); V.select('А-205', true); await sleep(400);
-    assert(V.getIsolated() === 'А-205' && !DB().ui.devCats && V.modelLabels().length === 0, 'гість бачить пристрої');
+    assert(V.getIsolated() === 'А-205' && !DB().ui.devCats, 'гість бачить пристрої');
     V.select(null, true);
     W.SK.RoomView.open('А-205'); await sleep(500); W.SK.RoomView.close();
-    return 'підписів моделей в А-205: ' + ml.length + ' (сусідні пристрої — спільний підпис)';
+    return 'підказка: ' + found.replace(/\s+/g, ' ').slice(0, 70);
   });
   T('tour', 'Демо-тур: кнопка в меню, 10 кроків, «Далі»/«Назад», клавіші, крапки, Esc', async function () {
     await load({ role: 'responsible' }); clean();
