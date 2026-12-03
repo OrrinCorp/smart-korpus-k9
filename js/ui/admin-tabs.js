@@ -308,7 +308,7 @@ SK.adminTabs = (function () {
     if (devs.length) {
       h += '<div class="ctl-list">' + devs.map(function (d) {
         var s = DS.state(d, n);
-        return '<div class="ctl-item' + (CT.isOff(d) ? ' is-off' : '') + '">' + pwrBtn(d, n) + '<div class="grow"><div>' + DEV.KINDS[d.kind].icon + ' ' + esc(d.name) + '</div>' +
+        return '<div class="ctl-item' + (CT.isOff(d) ? ' is-off' : '') + '">' + pwrBtn(d, n) + '<div class="grow"><div>' + DEV.KINDS[d.kind].icon + ' ' + esc(d.name) + SK.models.tag(d) + '</div>' +
           '<div class="small muted">' + esc(s.value || '') + ' · <span class="lvl ' + DS.STATUS[s.status].lvl + '">' + DS.STATUS[s.status].name + '</span></div></div></div>';
       }).join('') + '</div>';
       if (canS) h += '<div class="row" style="margin-top:6px"><button class="btn small" data-ct="roomOff">' + SK.PWR_ICON + ' Вимкнути все в приміщенні</button><button class="btn small" data-ct="roomOn">Увімкнути все</button></div>';
@@ -335,7 +335,7 @@ SK.adminTabs = (function () {
     /* --- Ручні вимкнення --- */
     h += '<h3>Вимкнено вручну (' + offIds.length + ')</h3>' + (offIds.length ? '<div class="ctl-list">' + offIds.slice(0, 30).map(function (id) {
       var d = DEV.device(id); if (!d) return '';
-      return '<div class="ctl-item is-off">' + pwrBtn(d, n) + '<div class="grow"><a href="#" data-goroom="' + esc(d.room || '') + '">' + esc(d.room || d.label || d.id) + '</a> · ' + esc(d.name) +
+      return '<div class="ctl-item is-off">' + pwrBtn(d, n) + '<div class="grow"><a href="#" data-goroom="' + esc(d.room || '') + '">' + esc(d.room || d.label || d.id) + '</a> · ' + esc(d.name) + SK.models.tag(d) +
         '<div class="small muted">' + esc(offs[id].by) + ', ' + U.fmtDateTime(new Date(offs[id].ts)) + '</div></div></div>';
     }).join('') + '</div>' + (canS ? '<div class="row" style="margin-top:6px"><button class="btn small" data-ct="clearAll">Скасувати всі ручні вимкнення</button></div>' : '') :
       '<div class="small muted">Немає. Ручне вимкнення має пріоритет над сценаріями, доки його не скасують.</div>');
@@ -397,7 +397,7 @@ SK.adminTabs = (function () {
     if (!s.grid || sm.poeOff || !ef.internet) {
       var lostDev = DEV.devices.filter(function (d) { var x = SK.faults.deviceIssue(d, n); return x && /^(poe|cab|infra)$/.test(x.cause); });
       var byK = {}; lostDev.forEach(function (d) { byK[d.kind] = (byK[d.kind] || 0) + 1; });
-      h += '<div class="alert ' + (!ef.internet || lostDev.length ? 'bad' : 'warn') + '"><b>Наслідки:</b> Інтернет — ' + (ef.internet ? esc(ef.name) + (ef.lteF < 1 ? ' (4G ≈ 50 %)' : '') : '<b>немає</b>') +
+      h += '<div id="pwConseq" class="alert ' + (!ef.internet || lostDev.length ? 'bad' : 'warn') + '"><b>Наслідки:</b> Інтернет — ' + (ef.internet ? esc(ef.name) + (ef.lteF < 1 ? ' (4G ≈ 50 %)' : '') : '<b>немає</b>') +
         '; PoE вимкнено в ' + sm.poeOff + ' шафах' + (lostDev.length ? '; без живлення: ' + ((byK.wifi || 0) + (byK.wifiHd || 0)) + ' точок Wi-Fi, ' + (byK.camera || 0) + ' камер, ' + ((byK.counter || 0) + (byK.counterDoor || 0)) + ' лічильників' +
         (byK.server ? ', сервер, шлюз і ядро' : '') : '') + '. Детально — «Мережа і зв’язок» і «Комутація».</div>';
     }
@@ -538,7 +538,7 @@ SK.adminTabs = (function () {
     var n = D().now(), h = '<div class="card focus-card" id="wFocus"><div class="row"><b class="grow">Виділено</b><button class="btn small" data-wf="clear">' + SK.icon('x', 'ico sm') + 'Показати все</button></div>';
     if (f.type === 'dev') {     // подробиці — у єдиній плаваючій картці пристрою на карті
       var d = DEV.device(f.id), s = DS.state(d, n), inst0 = d.conn[0] && d.conn[0].inst;
-      return '<div class="focus-bar" id="wFocus"><span class="small muted">Виділено</span><b>' + DEV.KINDS[d.kind].icon + ' ' + esc(d.label || d.name) + '</b>' +
+      return '<div class="focus-bar" id="wFocus"><span class="small muted">Виділено</span><b>' + DEV.KINDS[d.kind].icon + ' ' + esc(d.label || d.name) + '</b>' + SK.models.tag(d) +
         '<span class="lvl ' + DS.STATUS[s.status].lvl + ' small">' + DS.STATUS[s.status].name + '</span><span class="grow"></span>' +
         '<button class="btn small" data-wf="card" title="Відкрити картку пристрою">Картка</button>' +
         (inst0 ? '<button class="btn small" data-wf="inst" data-inst="' + esc(inst0.id) + '" title="Усі лінії цього контролера">Усі лінії ' + esc(inst0.short) + '</button>' : '') +
@@ -637,12 +637,12 @@ SK.adminTabs = (function () {
           var ps = FL.portState(l, n);
           return '<tr class="click' + (l.device.id === selDev ? ' sel' : '') + '" data-wdev="' + esc(l.device.id) + '"><td class="small"><span class="pdot p-' + ps + '" title="' + PORT_TXT[ps] + '"></span>' +
             '<span class="cat-dot" style="background:' + W.BUS[l.type].css + '"></span>' + esc(l.port) + '</td>' +
-            '<td class="small">' + DEV.KINDS[l.device.kind].icon + ' ' + esc(l.device.name) + '</td><td class="small">' + esc(l.device.room || l.device.label || l.device.zone || '') + '</td>' +
+            '<td class="small">' + DEV.KINDS[l.device.kind].icon + ' ' + esc(l.device.name) + SK.models.tag(l.device) + '</td><td class="small">' + esc(l.device.room || l.device.label || l.device.zone || '') + '</td>' +
             '<td class="small">' + esc(l.cable) + '<br><span class="muted">≈ ' + l.len + ' м</span></td></tr>';
         }).join('') + '</tbody></table></div></details>';
     });
     var wl = links.filter(function (l) { return !l.inst; });
-    if (wl.length) h += '<h3>Без порту контролера</h3><div class="small">' + wl.map(function (l) { return esc(l.device.name) + ' — ' + esc(W.BUS[l.type].name) + (l.len ? ' · ' + esc(l.cable) + ' ≈ ' + l.len + ' м' : ''); }).join('<br>') + '</div>';
+    if (wl.length) h += '<h3>Без порту контролера</h3><div class="small">' + wl.map(function (l) { return esc(SK.models.full(l.device.name, l.device)) + ' — ' + esc(W.BUS[l.type].name) + (l.len ? ' · ' + esc(l.cable) + ' ≈ ' + l.len + ' м' : ''); }).join('<br>') + '</div>';
 
     h += '<h3>Топологія мережі й живлення</h3>' + topology(cab.id);
     var cb = W.cables(cab.id), all = W.cables();
@@ -704,7 +704,8 @@ SK.adminTabs = (function () {
       '<text x="14" y="22" font-size="12" font-weight="700" fill="var(--fg)">' + esc(cab.id) + '</text>' +
       '<text x="14" y="37" font-size="10" fill="var(--fg-2)">' + all.length + ' ліній · ≈ ' + Math.round(total).toLocaleString('uk-UA') + ' м кабелю</text>' +
       '<text x="190" y="20" font-size="10" fill="var(--muted)">живлення: ГРЩ А-003 → ≈ ' + feed.len + ' м</text>' +
-      '<text x="190" y="34" font-size="10" fill="var(--muted)">аплінк: серверна А-002 → ≈ ' + up.len + ' м</text>';
+      '<text x="190" y="34" font-size="10" fill="var(--muted)">аплінк: серверна А-002 → ≈ ' + up.len + ' м</text>' +
+      (selDev ? '<text x="190" y="50" font-size="10.5" font-weight="700" fill="var(--accent)" class="lt-sel-model">▸ ' + esc(DEV.KINDS[DEV.device(selDev).kind].name.split(' (')[0] + ': ' + DEV.device(selDev).model) + '</text>' : '');
     svg += '<line x1="' + X0 + '" y1="44" x2="' + X0 + '" y2="' + (top + (rows.length - 1) * RH + 14) + '" stroke="var(--fg-2)" stroke-width="3" stroke-linecap="round"/>' +
       '<text x="' + (X0 + 6) + '" y="56" font-size="9" fill="var(--muted)">лоток коридору / стояк</text>';
     rows.forEach(function (r, i) {
@@ -721,7 +722,7 @@ SK.adminTabs = (function () {
       var devs = []; r.links.forEach(function (l) { if (devs.indexOf(l.device) < 0) devs.push(l.device); });
       devs.slice(0, MAXC).forEach(function (d, k) {
         var x = X0 + 124 + k * (CH + 3), l0 = d.conn.filter(function (l) { return l.inst; })[0], sel = d.id === selDev;
-        svg += '<g data-wdev="' + esc(d.id) + '" style="cursor:pointer"><title>' + esc((d.label || DEV.KINDS[d.kind].name) + ' · ' + (l0 ? l0.port + ' · ' + W.BUS[l0.type].name + (l0.bus ? ' (шина)' : ' · ≈ ' + l0.len + ' м') : '')) + '</title>' +
+        svg += '<g data-wdev="' + esc(d.id) + '" style="cursor:pointer"><title>' + esc((d.label || DEV.KINDS[d.kind].name) + ' · ' + d.model + ' · ' + (l0 ? l0.port + ' · ' + W.BUS[l0.type].name + (l0.bus ? ' (шина)' : ' · ≈ ' + l0.len + ' м') : '')) + '</title>' +
           '<rect x="' + (x - 1) + '" y="' + (y + 4) + '" width="' + (CH + 2) + '" height="' + (CH + 3) + '" rx="4" fill="' + (sel ? 'var(--accent-soft)' : 'var(--panel-2)') + '" stroke="' + (sel ? 'var(--accent)' : 'none') + '"/>' +
           '<svg x="' + (x + 2) + '" y="' + (y + 6) + '" width="' + (CH - 4) + '" height="' + (CH - 4) + '" viewBox="0 0 24 24"><path d="' + SK.icons.path(DEV.KINDS[d.kind].ic) + '" fill="none" stroke="var(--fg-2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
           '<rect x="' + x + '" y="' + (y + CH + 3) + '" width="' + CH + '" height="3" rx="1.5" fill="' + (l0 ? W.BUS[l0.type].css : 'var(--line)') + '"/></g>';
@@ -730,6 +731,17 @@ SK.adminTabs = (function () {
       svg += '<text x="' + (W0 - 6) + '" y="' + (y + 10) + '" font-size="8.5" fill="var(--muted)" text-anchor="end">' + Math.round(r.at) + ' м</text></g>';
     });
     svg += '</svg>';
+    /* Моделі пристроїв на схемі — з єдиного реєстру SK.models */
+    var kc = {}; all.forEach(function (l) { kc[l.device.kind] = (kc[l.device.kind] || 0) + 1; });
+    var seen = {}, mlist = all.map(function (l) { return l.device; }).filter(function (d) { if (seen[d.id]) return false; seen[d.id] = 1; return true; });
+    var kn = {}; mlist.forEach(function (d) { kn[d.kind] = (kn[d.kind] || 0) + 1; });
+    var sd = selDev ? DEV.device(selDev) : null;
+    var models = '<div class="lt-models" id="wModels"><div class="small"><b>Моделі на схемі</b>' + (sd ? ' · виділено: ' + DEV.KINDS[sd.kind].icon + ' ' + esc(sd.label || sd.name) + ' — <b>' + SK.models.link(sd) + '</b>' : '') + '</div>' +
+      Object.keys(kn).map(function (k) {
+        return '<span class="lt-m' + (sd && sd.kind === k ? ' on' : '') + '" title="' + esc(DEV.KINDS[k].name + ' · ' + SK.models.m(k) + ' · ' + (SK.models.of(k) || {}).bus) + '">' + DEV.KINDS[k].icon +
+          '<span>' + esc(SK.models.m(k)) + '</span><i>×' + kn[k] + '</i></span>';
+      }).join('') + '</div>';
+    svg += models;
     var bs = W.busesFor(cab.id);
     var busHtml = bs.length ? '<div class="bus-list">' + bs.map(function (b) {
       return '<button class="bus-row" data-wbus="' + esc(b.inst.id) + '" title="Показати весь шлейф на карті"><i style="background:' + W.BUS[b.type].css + '"></i>' +
@@ -790,7 +802,7 @@ SK.adminTabs = (function () {
           s += '<rect class="port p-' + ps + (hit ? ' hit' : '') + '" x="' + cx + '" y="' + cy + '" width="' + cw + '" height="' + cw + '" rx="1" fill="' + fill + '"' +
             ' stroke="' + (ps === 'fault' || ps === 'alarm' ? 'var(--bad)' : hit ? 'var(--fg)' : 'var(--line)') + '" stroke-width="' + (ps === 'fault' || ps === 'alarm' || hit ? 1.6 : 1) + '"' +
             (anySel && l && !hit && ps === 'ok' ? ' opacity=".3"' : ps === 'stale' ? ' opacity=".45"' : '') +
-            (l ? ' data-dev="' + esc(l.device.id) + '"><title>' + esc(c.t + ' ' + (c.k + 1) + ' → ' + l.device.name + ' · ' + (l.device.room || l.device.label || '') + ' · ' + PORT_TXT[ps]) + '</title></rect>'
+            (l ? ' data-dev="' + esc(l.device.id) + '"><title>' + esc(c.t + ' ' + (c.k + 1) + ' → ' + SK.models.full(l.device.name, l.device) + ' · ' + (l.device.room || l.device.label || '') + ' · ' + PORT_TXT[ps]) + '</title></rect>'
               : '><title>' + esc(c.t + ' ' + (c.k + 1) + ' — вільний') + '</title></rect>');
           if (ps === 'fault' || ps === 'off') s += '<path d="M' + (cx + 1) + ' ' + (cy + 1) + 'l' + (cw - 2) + ' ' + (cw - 2) + 'M' + (cx + cw - 1) + ' ' + (cy + 1) + 'l-' + (cw - 2) + ' ' + (cw - 2) + '" stroke="' + (ps === 'fault' ? '#fff' : 'var(--bad)') + '" stroke-width="1.2" pointer-events="none"/>';
         });

@@ -195,7 +195,7 @@ SK.netTab = (function () {
     h += '<details class="sec" data-key="nt-eq"><summary><h3>Мережеве обладнання</h3></summary><table class="t"><thead><tr><th>Тип</th><th>шт.</th><th>Вт (роб./макс.)</th></tr></thead><tbody>' +
       NET_KINDS.map(function (k) {
         var pp = DP.passportOf(k); if (!pp || !eq.counts[k]) return '';
-        return '<tr><td class="small">' + DEV.KINDS[k].icon + ' ' + esc(DEV.KINDS[k].name) + '<div class="muted">' + (pp.src.url ? '<a href="' + esc(pp.src.url) + '" target="_blank" rel="noopener">' + esc(pp.src.t) + ' ↗</a>' : esc(pp.src.t)) +
+        return '<tr><td class="small">' + DEV.KINDS[k].icon + ' ' + esc(DEV.KINDS[k].name) + SK.models.tag(k) + '<div class="muted">' + (pp.src.url ? '<a href="' + esc(pp.src.url) + '" target="_blank" rel="noopener">' + esc(pp.src.t) + ' ↗</a>' : esc(pp.src.t)) +
           (pp.p.ref ? '<span class="src-ref">довідково</span>' : '') + '</div></td><td>' + eq.counts[k] + '</td><td class="small">' + U.fmt(pp.p.avg, 0) + ' / ' + U.fmt(pp.p.max, 1) + '</td></tr>';
       }).join('') + '<tr><td class="small">PoE-комутатор шафи UniFi Pro Max 24 PoE<div class="muted"><a href="' + esc(DP.SOURCES.uswmax24.url) + '" target="_blank" rel="noopener">' + esc(DP.SOURCES.uswmax24.t) + ' ↗</a></div></td><td>' +
       eq.poeSwitches + '</td><td class="small">≈ 30 / 50 (без PoE)</td></tr></tbody></table>' +

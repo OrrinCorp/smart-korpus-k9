@@ -70,9 +70,9 @@ SK.wiringDoc = (function () {
     /* ---------- 4. Пристрої ---------- */
     d.h1('4. Розумні пристрої та спосіб підключення');
     var kinds = Object.keys(tot.kinds);
-    d.table(['Пристрій', 'Категорія', 'К-сть', 'Контролер · порт', 'Шина / кабель', 'Призначення'], kinds.map(function (k) {
+    d.table(['Пристрій', 'Модель', 'К-сть', 'Контролер · порт', 'Шина / кабель', 'Призначення'], kinds.map(function (k) {
       var ex = REG.devices.filter(function (x) { return x.kind === k; })[0], c = ex.conn || [];
-      return [REG.KINDS[k].name, REG.CATS[REG.KINDS[k].cat].name, tot.kinds[k],
+      return [REG.KINDS[k].name + '\n(' + REG.CATS[REG.KINDS[k].cat].name + ')', SK.models.m(k) + (SK.models.of(k) && SK.models.of(k).ex ? '\n(наявне)' : ''), tot.kinds[k],
         c.map(function (l) { return (l.inst ? l.inst.model : '—') + ' · ' + l.type; }).join('\n') || '—',
         c.map(function (l) { return W.BUS[l.type].name + ': ' + l.cable; }).join('\n') || '—', PURPOSE[k] || ''];
     }), [20, 12, 7, 20, 22, 19]);
@@ -99,7 +99,7 @@ SK.wiringDoc = (function () {
       d.p(B.types[r.type].name + ' · ' + r.area + ' м²' + (r.capacity ? ' · ' + r.capacity + ' місць' : '') + ' · розподільча коробка ' + jb.id + ' → шафа ' + REG.roomDevices(r)[0].cabinet +
         ' · кабелю ≈ ' + rl.reduce(function (a, l) { return a + l.len; }, 0) + ' м');
       d.table(['Пристрій', 'Контролер', 'Порт', 'Кабель', '≈ м'], rl.map(function (l) {
-        return [REG.KINDS[l.device.kind].name, l.inst ? l.inst.id : '—', l.port, l.cable, l.len || '—'];
+        return [SK.models.full(REG.KINDS[l.device.kind].name, l.device), l.inst ? l.inst.id : '—', l.port, l.cable, l.len || '—'];
       }), [32, 20, 18, 22, 8]);
     });
 
@@ -152,7 +152,7 @@ SK.wiringDoc = (function () {
       if (!ls.length) return;
       d.h2(c.id + ' · ' + (c.territory ? 'територія' : 'блок ' + L(c.block) + ', поверх ' + c.floor) + ' · ' + ls.length + ' з\'єднань');
       d.table(['Контролер', 'Порт', 'Пристрій', 'Приміщення', 'Кабель', '≈ м'], ls.map(function (l) {
-        return [l.inst ? l.inst.short : '—', l.port, REG.KINDS[l.device.kind].name, l.device.room || l.device.label || l.device.zone || '', l.cable, l.len || '—'];
+        return [l.inst ? l.inst.short : '—', l.port, SK.models.full(REG.KINDS[l.device.kind].name, l.device), l.device.room || l.device.label || l.device.zone || '', l.cable, l.len || '—'];
       }), [10, 15, 30, 13, 24, 8]);
     });
     return d.build({ title: 'Розумний корпус К9 — опис елементів і комутації', author: 'Команда «Ша-Пі-То»', footer: 'Розумний корпус К9 · опис комутації' });

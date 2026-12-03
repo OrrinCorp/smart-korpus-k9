@@ -36,6 +36,8 @@
   <label class="g"><input type="checkbox" data-g="shell" checked>шапка й карта</label>
   <label class="g"><input type="checkbox" data-g="tabs" checked>усі вкладки × 3 ролі</label>
   <label class="g"><input type="checkbox" data-g="chains" checked>ланцюжки несправностей</label>
+  <label class="g"><input type="checkbox" data-g="models" checked>моделі обладнання</label>
+  <label class="g"><input type="checkbox" data-g="tour" checked>демо-тур</label>
   <label class="g"><input type="checkbox" data-g="phone" checked>телефон</label>
   <span id="sum">—</span>
 </header>
@@ -211,10 +213,83 @@
     W.SK.RoomView.close();
     return 'кліків по карті: ' + pts.length + ', кнопок моделі кімнати: ' + rb.length;
   });
-  T('shell', 'Демо-туру немає: ні кнопки в меню, ні вікна, ні скрипта', async function () {
-    await load({ role: 'admin' });
-    assert(!$('#tourBtn') && !$('#tour') && !W.SK.tour && !$$('script').some(function (x) { return /demo-tour/.test(x.src); }), 'залишки демо-туру');
-    return 'прибрано повністю';
+  T('models', 'Модель пристрою: картка, підказка на карті, схема комутації, порти, «Обладнання», паспорти, кошторис', async function () {
+    await load({ role: 'admin' }); clean();
+    var M = W.SK.models, d = W.SK.devicesI3.devices.filter(function (x) { return x.kind === 'co2' && x.cabinet === 'ЩА-А2'; })[0];
+    assert(d && d.model === 'Belimo P-22RT', 'модель CO₂ у реєстрі: ' + (d && d.model));
+    var miss = W.SK.devicesI3.devices.filter(function (x) { return !x.model; }).map(function (x) { return x.kind; });
+    assert(!miss.length, 'пристрої без моделі: ' + miss.slice(0, 5).join(', '));
+    DB().openDevice(d); await sleep(250);
+    has('#roomCard', /Модель/); has('#roomCard', /Belimo P-22RT/); has('#roomCard', /Modbus/);
+    DB().ui.wCab = 'ЩА-А2'; await tab('wiring'); W.SK.adminTabs.focusDevice(d); await sleep(300);
+    has('#wModels', /Моделі на схемі/); has('#wModels', /Belimo P-22RT/); has('#wModels', /Dahua ARD1112C/);
+    assert($$('.line-tree text').some(function (t) { return /Belimo P-22RT/.test(t.textContent); }), 'модель виділеного пристрою не підписана на SVG-схемі');
+    assert($$('.cabinet-svg rect.port title').some(function (t) { return /Belimo P-22RT/.test(t.textContent); }), 'модель не в підказці порту шафи');
+    assert($$('.cabinet-svg text').some(function (t) { return /Atlas-460/.test(t.textContent); }) || $$('.cabinet-svg title').some(function (t) { return /Atlas-460/.test(t.textContent); }), 'контролер доступу ZKTeco Atlas-460 не на схемі шафи');
+    has('#panel', /\bmdl\b|Belimo P-22RT/);
+    DB().openDevice(null); await tab('equipment');
+    has('#panel', /Моделі датчиків і пристроїв/);
+    ['Dahua ARD1112C', 'DS18B20', 'Milesight VS121-P', 'ZKTeco FR1500S', 'Hikvision DS-2CD2143G2-IU', 'Samsung QB55C', 'Mean Well LCM-60'].forEach(function (m) { has('#panel', new RegExp(m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))); });
+    await tab('energy'); var ep = $('#panel details[data-key="ef-pass"]'); if (ep) ep.open = true; has('#panel', /Belimo P-22RT|Dahua ARD1112C/);
+    await tab('budget'); has('#panel', /ZKTeco Atlas-460/); has('#panel', /Dahua ARD1112C/);
+    assert(!/InBio460|FR1200/.test(txt('#panel')), 'у кошторисі лишились старі моделі');
+    var rows = W.SK.logs.sensorRows({ from: at(-60), to: now() }, 15, { scope: 'room', room: d.room }, ['co2'], 5);
+    assert(W.SK.logs.SENSOR_HEAD.indexOf('Модель') >= 0 && rows[0] && rows[0].indexOf('Belimo P-22RT') >= 0, 'модель не в CSV датчиків');
+    return 'моделей у реєстрі: ' + Object.keys(M.BY_KIND).length + '; CO₂ ' + d.id + ' → ' + d.model;
+  });
+  T('tour', 'Демо-тур: кнопка в меню, 10 кроків, «Далі»/«Назад», клавіші, крапки, Esc', async function () {
+    await load({ role: 'responsible' }); clean();
+    await click('#menuBtn'); assert(vis($('#tourBtn')), 'немає кнопки туру в меню'); await click('#tourBtn', 400);
+    var T_ = W.SK.tour; assert(T_.active && !$('#tour').hidden, 'тур не відкрився');
+    assert(W.SK.store.state.role === 'admin', 'тур не перейшов у роль адміністратора');
+    assert(T_.steps.length === 10, 'кроків: ' + T_.steps.length);
+    var tot = T_.steps.reduce(function (a, s) { return a + s.dur; }, 0); assert(tot >= 540 && tot <= 720, 'тривалість ' + tot + ' с');
+    var tabs = [];
+    for (var k = 0; k < T_.steps.length; k++) {
+      await sleep(350);
+      assert(!errors.length, 'помилка на кроці ' + (k + 1) + ': ' + errors.join('; '));
+      has('#tourNum', new RegExp('^' + (k + 1) + ' / 10'));
+      tabs.push(DB().ui.tab);
+      if (k < T_.steps.length - 1) await click('#tourNext', 50);
+    }
+    assert(tabs.join(',') === 'rooms,equipment,wiring,network,network,network,network,power,energy,budget', 'вкладки кроків: ' + tabs.join(','));
+    W.document.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); await sleep(300);
+    assert(T_.step === 8, 'стрілка ← не повернула крок: ' + T_.step);
+    W.document.dispatchEvent(new W.KeyboardEvent('keydown', { key: ' ', bubbles: true })); await sleep(300);
+    assert(T_.step === 9, 'пробіл не перейшов далі');
+    await click($$('#tourDots i')[1], 400); assert(T_.step === 1 && DB().ui.tab === 'equipment', 'крапка кроку 2');
+    W.document.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(300);
+    assert(!T_.active && $('#tour').hidden, 'Esc не закрив тур');
+    assert(W.SK.store.state.role === 'responsible', 'роль не відновлено після туру');
+    return 'вкладки: ' + tabs.join(' → ') + '; ≈ ' + Math.round(tot / 60) + ' хв';
+  });
+  T('tour', 'Демо-тур: кроки 2–3 показують моделі; 5 — обрив вводів, 8 — блекаут + шафа; усе прибирається', async function () {
+    await load({ role: 'admin' }); clean();
+    var T_ = W.SK.tour; T_.start(); await sleep(300);
+    T_.go(1); await sleep(500); has('#roomCard', /Belimo P-22RT/); has('#panel', /Моделі датчиків і пристроїв/);
+    T_.go(2); await sleep(700); has('#wModels', /Belimo P-22RT/);
+    T_.go(4); await sleep(500);
+    assert(W.SK.netlink.state() === 'isp12', 'крок 5 не обірвав вводи: ' + W.SK.netlink.state()); has('#panel', /4G|5G/);
+    T_.go(5); await sleep(300); assert(W.SK.netlink.state() === 'normal', 'обрив вводів не прибрано після кроку 5');
+    has('#panel', /VLAN/);
+    T_.go(7); await sleep(500);
+    assert(W.SK.power.isOutage(now()), 'крок 8: немає відключення'); assert(W.SK.faults.cab('ЩА-А2').feedLost, 'крок 8: ввід шафи не обірвано');
+    var cs = W.SK.power.cabState('ЩА-А2', now()); assert(!cs.feedOk && !cs.poe, 'шафа: вводу/PoE не мало б бути');
+    T_.go(8); await sleep(300);
+    assert(!W.SK.power.isOutage(now()) && !W.SK.faults.cab('ЩА-А2').feedLost, 'імітації кроку 8 не прибрано');
+    T_.go(9); await sleep(300); has('#panel', /Окупність/);
+    T_.stop(); await sleep(200);
+    assert(W.SK.netlink.state() === 'normal' && !W.SK.power.isOutage(now()) && !W.SK.faults.summary(now()).any, 'після туру лишились імітації');
+    return 'імітації вмикаються на своїх кроках і прибираються';
+  });
+  T('tour', 'Демо-тур: авторежим перемикає кроки сам, «Пауза» зупиняє', async function () {
+    await load({ role: 'admin' }); clean();
+    var T_ = W.SK.tour; T_.steps.forEach(function (s) { s._d = s.dur; s.dur = 0.6; });
+    T_.start(); await sleep(200); await click('#tourAuto', 50); assert(T_.auto, 'авторежим не ввімкнувся');
+    await waitFor(function () { return T_.step >= 2; }, 5000, 'автоперехід');
+    await click('#tourAuto', 50); var s0 = T_.step; await sleep(1200); assert(T_.step === s0, 'пауза не зупинила');
+    T_.stop(); T_.steps.forEach(function (s) { s.dur = s._d; });
+    return 'авто дійшло до кроку ' + (s0 + 1);
   });
   T('shell', 'Скидання демо-даних з меню: подвійне натискання, лише адміністратор', async function () {
     await load({ role: 'admin' });
@@ -464,7 +539,7 @@
     var lastG = null, ok = 0, fail = 0, t00 = Date.now();
     for (var i = 0; i < tests.length; i++) {
       var t = tests[i]; if (!groups[t.group]) continue;
-      if (t.group !== lastG) { var g = document.createElement('div'); g.className = 'grp'; g.textContent = { boot: 'Запуск', shell: 'Шапка, меню й карта', tabs: 'Усі вкладки × ролі', chains: 'Ланцюжки несправностей', phone: 'Телефон' }[t.group]; logEl.appendChild(g); lastG = t.group; }
+      if (t.group !== lastG) { var g = document.createElement('div'); g.className = 'grp'; g.textContent = { boot: 'Запуск', shell: 'Шапка, меню й карта', tabs: 'Усі вкладки × ролі', chains: 'Ланцюжки несправностей', models: 'Моделі обладнання', tour: 'Демо-тур для захисту', phone: 'Телефон' }[t.group]; logEl.appendChild(g); lastG = t.group; }
       var el = row(t), t0 = Date.now(), res = { group: t.group, name: t.name };
       try {
         var out = await t.fn();

@@ -74,7 +74,7 @@ SK.logsTab = (function () {
     var cols = st.kind === 'sensors' ? [1, 2, 4, 8, 9, 10, 11] : st.kind === 'doors' ? [1, 2, 7, 9, 10, 12, 13] : [0, 1, 2, 3, 4, 7, 8];
     if (rows.length) h += '<div class="tw lg-table"><table class="t"><thead><tr>' + cols.map(function (c) { return '<th>' + esc(head[c]) + '</th>'; }).join('') + '</tr></thead><tbody>' +
       rows.map(function (r) {
-        var cls = st.kind === 'alarms' && (r[3] === SEC.SEV.critical || r[3] === SEC.SEV.serious) ? ' class="bad-row"' : st.kind === 'doors' && (r[10] === 'відмова' || r[13]) ? ' class="warn-row"' : st.kind === 'sensors' && r[11] !== 'норма' ? ' class="warn-row"' : '';
+        var cls = st.kind === 'alarms' && (r[3] === SEC.SEV.critical || r[3] === SEC.SEV.serious) ? ' class="bad-row"' : st.kind === 'doors' && (r[10] === 'відмова' || r[13]) ? ' class="warn-row"' : st.kind === 'sensors' && r[12] !== 'норма' ? ' class="warn-row"' : '';
         return '<tr' + cls + '>' + cols.map(function (c) { return '<td class="small">' + esc(r[c] == null ? '' : r[c]) + '</td>'; }).join('') + '</tr>';
       }).join('') + '</tbody></table></div>';
     h += '<details class="sec" data-key="lg-about"><summary><h3>Звідки дані в реальній системі</h3></summary><div class="small muted">' +

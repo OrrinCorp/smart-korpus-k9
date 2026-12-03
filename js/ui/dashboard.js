@@ -23,7 +23,7 @@ SK.dashboard = (function () {
       deviceState: function (d) { return DS.state(d, now()); },
       deviceTip: function (d) {
         var s = DS.state(d, now());
-        return DEV.KINDS[d.kind].icon + ' <b>' + esc(d.name) + '</b><br>' + esc(d.room || d.label || '') + (s.value ? ' · ' + esc(s.value) : '') +
+        return DEV.KINDS[d.kind].icon + ' <b>' + esc(d.name) + '</b>' + (d.model ? '<br><span class="mdl">' + esc(d.model) + '</span>' : '') + '<br>' + esc(d.room || d.label || '') + (s.value ? ' · ' + esc(s.value) : '') +
           '<br><span class="lvl ' + DS.STATUS[s.status].lvl + '">' + DS.STATUS[s.status].name + '</span><br><span class="muted">клік — картка · подвійний клік — наблизити</span>';
       },
       onDeviceSelect: function (d) {
@@ -436,7 +436,7 @@ SK.dashboard = (function () {
     if (devs.length) h += '<details' + (probs ? ' open' : '') + '><summary>Розумні пристрої (' + devs.length + ')' + (probs ? ' · <span class="lvl warn">' + probs + ' потребують уваги</span>' : '') + '</summary><div>' + devs.map(function (d) {
       var s = DS.state(d, n), ctl = SK.control.controllable(d) && SEC.can('scenario');
       return '<div class="devrow">' + (ctl ? '<button class="pwr sm' + (SK.control.isOff(d) ? ' off' : '') + '" data-pwr="' + esc(d.id) + '" title="' + (SK.control.isOff(d) ? 'Увімкнути' : 'Вимкнути вручну') + '">' + SK.PWR_ICON + '</button>' : '<span style="width:22px"></span>') +
-        '<a href="#" data-dev="' + esc(d.id) + '" title="' + esc(d.name + ' — ' + s.value) + '">' + DEV.KINDS[d.kind].icon + ' ' + esc(d.name) + '</a>' +
+        '<a href="#" data-dev="' + esc(d.id) + '" title="' + esc(SK.models.full(d.name, d) + ' — ' + s.value) + '">' + DEV.KINDS[d.kind].icon + ' ' + esc(d.name) + SK.models.tag(d) + '</a>' +
         (s.status === 'alarm' || s.status === 'fault' || s.status === 'off' ? '<span class="lvl ' + DS.STATUS[s.status].lvl + '">' + DS.STATUS[s.status].name + '</span>' : '<span class="muted">' + esc(String(s.value).slice(0, 18)) + '</span>') + '</div>';
     }).join('') +
       (cab ? '<div class="muted">Шафа ' + esc(cab.id) + ' · ' + cab.controllers.length + ' контролерів (вкладка «Комутація»)</div>' : '') + '</div></details>';
@@ -910,7 +910,7 @@ SK.dashboard = (function () {
       (ef.scope === 'block' || ef.scope === 'floor' ? sel('efBlock', [['A', 'Блок А'], ['B', 'Блок Б']].concat(ef.scope === 'block' ? [['C', 'Перемичка'], ['T', 'Територія']] : []), ef.block) : '') +
       (ef.scope === 'floor' ? sel('efFloor', [0, 1, 2, 3, 4].map(function (x) { return [String(x), 'поверх ' + x]; }), ef.floor) : '') +
       (ef.scope === 'room' || ef.scope === 'device' ? sel('efRoom', [['', '— приміщення —']].concat(rooms.map(function (r) { return [r.id, r.id + ' · ' + r.name]; })), ef.room) : '') +
-      (ef.scope === 'device' && ef.room ? sel('efDev', [['', '— пристрій —']].concat(DEV.devices.filter(function (d) { return d.room === ef.room; }).map(function (d) { return [d.id, DEV.KINDS[d.kind].name + ' · ' + d.id]; })), ef.device) : '') +
+      (ef.scope === 'device' && ef.room ? sel('efDev', [['', '— пристрій —']].concat(DEV.devices.filter(function (d) { return d.room === ef.room; }).map(function (d) { return [d.id, DEV.KINDS[d.kind].name + ' · ' + d.model + ' · ' + d.id]; })), ef.device) : '') +
       (isToday ? '' : '<button class="btn small" id="efToday">Сьогодні</button>') + '</div>';
     h += '<div class="small muted">Показано: <b>' + esc(scopeTitle) + '</b>, ' + U.DAYS[U.dow(date)].toLowerCase() + ' ' + dateKey.split('-').reverse().join('.') + '</div>';
 
@@ -957,7 +957,7 @@ SK.dashboard = (function () {
       Object.keys(kinds).map(function (k) {
         var pp = DP.passportOf(k); if (!pp) return '';
         var P = pp.p, v = P.avg == null ? 'за навантаженням' : U.fmt(P.avg, P.avg < 1 ? 2 : 0) + ' / ' + U.fmt(P.max, P.max < 1 ? 2 : 0) + ' / ' + U.fmt(P.stby, P.stby < 1 ? 2 : 1);
-        return '<tr><td class="small">' + DEV.KINDS[k].icon + ' ' + esc(DEV.KINDS[k].name) + '<div class="muted">' + esc(P.how) + '</div>' +
+        return '<tr><td class="small">' + DEV.KINDS[k].icon + ' ' + esc(DEV.KINDS[k].name) + SK.models.tag(k) + '<div class="muted">' + esc(P.how) + '</div>' +
           '<div class="muted">' + (pp.src.url ? '<a href="' + esc(pp.src.url) + '" target="_blank" rel="noopener">' + esc(pp.src.t) + ' ↗</a>' : esc(pp.src.t)) + (P.ref ? '<span class="src-ref">довідково</span>' : '') + '</div></td>' +
           '<td>' + kinds[k] + '</td><td class="small" style="white-space:nowrap">' + v + '</td></tr>';
       }).join('') + '</tbody></table></details>';
@@ -1004,11 +1004,20 @@ SK.dashboard = (function () {
     var t = DEV.totals();
     var h = '<h2>Обладнання i3 Engineering</h2><div class="note">Концептуальний підбір на базі контролерів серії <b>Atom</b> українського виробника i3 Engineering (Львів): ' +
       'DIN-рейкові контролери, налаштування через застосунок i3 Home, підтримка MQTT, Modbus RS-485, 1-Wire. ' +
-      'Точні моделі, кількість і схему монтажу визначають після обстеження корпусу разом із виробником. ' +
+      'Моделі датчиків і пристроїв зведено в єдиний реєстр (таблиця нижче) — вони ж показані на схемах, у картках і в кошторисі; кількість і схему монтажу уточнюють після обстеження корпусу разом із виробником. ' +
       '<a href="' + DEV.vendorUrl + '" target="_blank" rel="noopener">Каталог серії Atom ↗</a></div>';
     h += '<h3>Контролери</h3><table class="t"><thead><tr><th>Модель</th><th>К-сть</th><th>Призначення</th></tr></thead><tbody>' + Object.keys(t.controllers).map(function (k) {
       return '<tr><td><b>' + esc(k) + '</b><div class="small muted">' + esc(DEV.CATALOG[k].u) + '</div></td><td>' + t.controllers[k] + '</td><td class="small">' + esc(DEV.CATALOG[k].role) + '</td></tr>';
     }).join('') + '</tbody></table>';
+    /* Обрані моделі — з єдиного реєстру SK.models */
+    h += '<details class="sec" open data-key="eq-models"><summary><h3>Моделі датчиків і пристроїв</h3></summary><div class="tw"><table class="t eq-models"><thead><tr><th>Тип</th><th>Модель</th><th>Характеристики</th><th>Підключення</th><th>шт.</th></tr></thead><tbody>' +
+      Object.keys(DEV.CATS).map(function (c) {
+        return Object.keys(t.kinds).filter(function (k) { return DEV.KINDS[k].cat === c; }).map(function (k) {
+          var mo = SK.models.of(k); if (!mo) return '';
+          return '<tr data-kind="' + k + '"><td class="small">' + DEV.KINDS[k].icon + ' ' + esc(DEV.KINDS[k].name) + '</td><td class="small"><b>' + SK.models.link(k) + '</b>' + (mo.ex ? '<div class="muted">наявне</div>' : '') + '</td>' +
+            '<td class="small">' + esc(mo.spec) + '</td><td class="small muted">' + esc(mo.bus) + '</td><td>' + t.kinds[k] + '</td></tr>';
+        }).join('');
+      }).join('') + '</tbody></table></div></details>';
     /* Реєстр пристроїв за категоріями */
     var n = now(), sum = DS.summary(n);
     h += '<h3>Розумні пристрої · ' + sum.total + ' шт.' + (sum.alarm ? ' · <span class="lvl bad">' + sum.alarm + ' тривога</span>' : '') +
@@ -1016,7 +1025,7 @@ SK.dashboard = (function () {
     h += '<table class="t"><tbody>' + Object.keys(DEV.CATS).map(function (c) {
       var kinds = Object.keys(t.kinds).filter(function (k) { return DEV.KINDS[k].cat === c; });
       return '<tr><td><span class="cat-dot" style="background:' + DEV.CATS[c].css + '"></span><b>' + DEV.CATS[c].name + '</b><div class="small muted">' +
-        kinds.map(function (k) { return DEV.KINDS[k].icon + ' ' + esc(DEV.KINDS[k].name) + ' ×' + t.kinds[k]; }).join('<br>') + '</div></td>' +
+        kinds.map(function (k) { return DEV.KINDS[k].icon + ' ' + esc(DEV.KINDS[k].name) + ' ×' + t.kinds[k] + SK.models.tag(k); }).join('<br>') + '</div></td>' +
         '<td>' + (t.cats[c] || 0) + '</td><td><button class="btn small" data-showcat="' + c + '">На плані</button></td></tr>';
     }).join('') + '</tbody></table>';
 
@@ -1040,7 +1049,7 @@ SK.dashboard = (function () {
     h += '<div class="tw"><table class="t dev-list"><tbody>' + list.slice(0, 80).map(function (d) {
       var s = DS.state(d, n);
       return '<tr class="click" data-dev="' + esc(d.id) + '"><td><span class="ico">' + DEV.KINDS[d.kind].icon + '</span></td><td><b>' + esc(d.room || d.label || d.zone || d.id) + '</b>' +
-        '<div class="small muted">' + esc(d.name) + '</div></td><td class="small">' + esc(s.value) + '</td><td><span class="lvl ' + DS.STATUS[s.status].lvl + ' small">' + DS.STATUS[s.status].name + '</span></td></tr>';
+        '<div class="small muted">' + esc(d.name) + SK.models.tag(d) + '</div></td><td class="small">' + esc(s.value) + '</td><td><span class="lvl ' + DS.STATUS[s.status].lvl + ' small">' + DS.STATUS[s.status].name + '</span></td></tr>';
     }).join('') + '</tbody></table></div>';
 
     h += '<h3>Шафи автоматики</h3><table class="t"><thead><tr><th>Шафа</th><th>Склад</th><th>Стан</th></tr></thead><tbody>' + DEV.cabinets.map(function (c) {
@@ -1078,7 +1087,7 @@ SK.dashboard = (function () {
 
     if (role() !== 'guest') h += '<h3>Пристрої території</h3><table class="t dev-list"><tbody>' + DEV.devices.filter(function (d) { return d.block === 'T'; }).map(function (d) {
       var s = DS.state(d, n);
-      return '<tr class="click" data-dev="' + esc(d.id) + '"><td><span class="ico">' + DEV.KINDS[d.kind].icon + '</span></td><td><b>' + esc(TR.zone(d.zone).name) + '</b><div class="small muted">' + esc(d.name) +
+      return '<tr class="click" data-dev="' + esc(d.id) + '"><td><span class="ico">' + DEV.KINDS[d.kind].icon + '</span></td><td><b>' + esc(TR.zone(d.zone).name) + '</b><div class="small muted">' + esc(d.name) + SK.models.tag(d) +
         '</div></td><td class="small">' + esc(s.value) + '</td><td><span class="lvl ' + DS.STATUS[s.status].lvl + ' small">' + DS.STATUS[s.status].name + '</span></td></tr>';
     }).join('') + '</tbody></table>';
     p.innerHTML = h;
@@ -1171,6 +1180,9 @@ SK.dashboard = (function () {
       (iss && iss.cause !== 'dev' ? '<div class="small">Причина: <b>' + esc(CAUSE[iss.cause] || iss.value) + '</b></div>' : '') +
       (off ? '<div class="small">Вимкнено з диспетчерської. Кнопка живлення вгорі картки вмикає знову.</div>' : '') + '</div>';
     if (d.label && d.label !== d.name) h += '<div class="small muted">' + esc(d.name) + '</div>';
+    var mo = SK.models.of(d);
+    if (mo) h += '<div class="dc-model"><span class="small muted">Модель</span><b>' + SK.models.link(d) + '</b>' + (mo.ex ? '<span class="src-ref">наявне обладнання</span>' : '') +
+      '<div class="small">' + esc(mo.spec) + '</div><div class="small muted">Підключення: ' + esc(mo.bus) + '</div></div>';
 
     /* 2. Дії */
     var acts = ['<button class="btn small" data-act="fly" title="Наблизити камеру до пристрою">' + SK.icon('target', 'ico sm') + 'На карті</button>'];

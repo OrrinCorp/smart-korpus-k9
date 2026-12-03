@@ -493,7 +493,7 @@ SK.Viewer = function (container, opts) {
     hovered = id;
     if (id) {
       var rect = container.getBoundingClientRect();
-      if (id.device) tip.innerHTML = opts.deviceTip ? opts.deviceTip(id.device) : U.esc(id.device.name);
+      if (id.device) tip.innerHTML = opts.deviceTip ? opts.deviceTip(id.device) : U.esc(SK.models ? SK.models.full(id.device.name, id.device) : id.device.name);
       else tip.innerHTML = opts.tipFor ? opts.tipFor(B.room(id)) : U.esc(id);
       tip.style.left = (e.clientX - rect.left + 14) + 'px';
       tip.style.top = (e.clientY - rect.top + 14) + 'px';

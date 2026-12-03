@@ -82,7 +82,7 @@ SK.RoomView = (function () {
       var d = pick(e);
       if (d) {
         var rc = view.getBoundingClientRect(), s = SK.devices.state(d, SK.store.clock.now());
-        tip.innerHTML = REG.KINDS[d.kind].icon + ' <b>' + esc(d.name) + '</b><br>' + esc(s.value || '');
+        tip.innerHTML = REG.KINDS[d.kind].icon + ' <b>' + esc(d.name) + '</b>' + (d.model ? '<br><span class="mdl">' + esc(d.model) + '</span>' : '') + '<br>' + esc(s.value || '');
         tip.style.left = (e.clientX - rc.left + 14) + 'px'; tip.style.top = (e.clientY - rc.top + 14) + 'px'; tip.hidden = false;
         renderer.domElement.style.cursor = 'pointer';
       } else { tip.hidden = true; renderer.domElement.style.cursor = ''; }
@@ -402,7 +402,7 @@ SK.RoomView = (function () {
     h += '<div class="small muted">Жалюзі: ' + esc(SK.scenarios.PARAMS.blinds.opts[v.params.blinds]) + ' · правило «' + esc(v.rule) + '» <span class="demo-badge">симуляція</span></div>';
     if (selDev && canSee('devices')) {
       var ds = SK.devices.state(selDev, now);
-      h += '<div class="card" style="margin-top:10px;box-shadow:none"><b>' + REG.KINDS[selDev.kind].icon + ' ' + esc(selDev.name) + '</b><div class="small">' + esc(ds.value || '') +
+      h += '<div class="card" style="margin-top:10px;box-shadow:none"><b>' + REG.KINDS[selDev.kind].icon + ' ' + esc(selDev.name) + '</b>' + (SK.models.of(selDev) ? '<div class="small">Модель: <b>' + SK.models.link(selDev) + '</b> · <span class="muted">' + esc(SK.models.of(selDev).spec) + '</span></div>' : '') + '<div class="small">' + esc(ds.value || '') +
         ' · <span class="lvl ' + SK.devices.STATUS[ds.status].lvl + '">' + SK.devices.STATUS[ds.status].name + '</span></div>' +
         (canSee('ports') ? '<div class="small muted">' + (selDev.conn || []).map(function (c) { return esc((c.inst ? c.inst.id + ' · ' : '') + c.port + ' · ' + c.cable + (c.len ? ' ≈' + c.len + ' м' : '')); }).join('<br>') + '<br><code>' + esc(selDev.topic) + '</code></div>' : '') + '</div>';
     }
@@ -411,9 +411,9 @@ SK.RoomView = (function () {
       h += '<h3>Пристрої (' + devs.length + ')</h3><div class="rm-devs">' + devs.map(function (d) {
         var st = SK.devices.state(d, now), lvl = SK.devices.STATUS[st.status] ? SK.devices.STATUS[st.status].lvl : '';
         var port = canSee('ports') && d.conn && d.conn[0] ? d.conn[0].port : '';
-        return '<a href="#" class="rm-dev' + (d === selDev ? ' on' : '') + '" data-rdev="' + esc(d.id) + '" title="' + esc(d.name + (d.label ? ' · ' + d.label : '')) + '">' +
+        return '<a href="#" class="rm-dev' + (d === selDev ? ' on' : '') + '" data-rdev="' + esc(d.id) + '" title="' + esc(SK.models.full(d.name, d) + (d.label ? ' · ' + d.label : '')) + '">' +
           '<span class="rd-ico">' + REG.KINDS[d.kind].icon + '</span>' +
-          '<span class="rd-t"><span class="rd-n">' + esc(d.name) + (d.label ? ' <span class="muted">· ' + esc(d.label) + '</span>' : '') + '</span>' +
+          '<span class="rd-t"><span class="rd-n">' + esc(d.name) + SK.models.tag(d) + (d.label ? ' <span class="muted">· ' + esc(d.label) + '</span>' : '') + '</span>' +
           '<span class="rd-v' + (st.status === 'fault' || st.status === 'alarm' ? ' lvl ' + lvl : '') + '">' + esc(st.value || '—') + '</span></span>' +
           (port ? '<span class="rd-p">' + esc(port) + '</span>' : '') + '</a>';
       }).join('') + '</div>';

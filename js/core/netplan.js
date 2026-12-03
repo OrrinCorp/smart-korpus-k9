@@ -51,7 +51,7 @@ SK.netplan = (function () {
     var eq = SK.netload.equipment();
     return { kind: c, models: models, pcs: pcs, staff: eq.staff, poeSw: eq.poeSwitches,
       controllers: Object.keys(models).filter(function (m) { return /^Atom/.test(m); }).reduce(function (a, m) { return a + models[m]; }, 0),
-      accCtl: models['Контролер доступу (біометрія)'] || 0 };
+      accCtl: models['ZKTeco Atlas-460'] || 0 };
   }
   function n(c, k) { return c.kind[k] || 0; }
 

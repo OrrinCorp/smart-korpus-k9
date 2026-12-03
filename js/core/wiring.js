@@ -24,7 +24,7 @@ SK.wiring = (function () {
     'Atom Argon':         { short: 'AR', u: 6, ports: { DI: 24, DO: 12 } },
     'Atom Cobalt':        { short: 'CO', u: 2, ports: { RS485: 32 } },
     'Atom Carbon + R12':  { short: 'CA', u: 9, ports: { CT: 12 } },
-    'Контролер доступу (біометрія)': { short: 'AC', u: 4, ports: { RDR: 8 } },
+    'ZKTeco Atlas-460': { short: 'AC', u: 4, ports: { RDR: 4 } },
     'UniFi Pro Max 24 PoE':        { short: 'SW', u: 4, ports: { POE: 24 } }
   };
 
@@ -53,8 +53,8 @@ SK.wiring = (function () {
     exhaust: [['Atom Helium + R12', 'FAN']], hvac: [['Atom Hydrogen', 'AO']],
     co2: [['Atom Cobalt', 'RS485']], pm: [['Atom Cobalt', 'RS485']],
     door: [['Atom Argon', 'DI']], leak: [['Atom Argon', 'DI']], vape: [['Atom Argon', 'DI']],
-    finger: [['Контролер доступу (біометрія)', 'RDR'], ['Atom Argon', 'DO']],
-    turnstile: [['Контролер доступу (біометрія)', 'RDR'], ['Atom Argon', 'DO']],
+    finger: [['ZKTeco Atlas-460', 'RDR'], ['Atom Argon', 'DO']],
+    turnstile: [['ZKTeco Atlas-460', 'RDR'], ['Atom Argon', 'DO']],
     board: [['UniFi Pro Max 24 PoE', 'POE']], signage: [['UniFi Pro Max 24 PoE', 'POE']],
     camera: [['UniFi Pro Max 24 PoE', 'POE']], wifi: [['UniFi Pro Max 24 PoE', 'POE']],
     counter: [['UniFi Pro Max 24 PoE', 'POE']], counterDoor: [['UniFi Pro Max 24 PoE', 'POE']],

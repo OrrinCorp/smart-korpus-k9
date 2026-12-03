@@ -79,9 +79,18 @@
   </div>
   <div class="drawer-b" id="tabGroups"></div>
   <div class="drawer-f">
+    <button class="d-link" id="tourBtn" title="Покроковий показ інфокомунікаційної частини (~10 хв): клавіші → ← Пробіл, A — авторежим, Esc — вихід"><span class="d-ico" data-i="play"></span>Демо-тур для захисту</button>
     <button class="d-link" id="resetBtn" hidden title="Очищує бронювання, журнал подій, імітації несправностей і зміни розкладу"><span class="d-ico" data-i="refresh"></span>Скинути демо-дані</button>
   </div>
 </nav>
+
+<div class="tour card" id="tour" hidden role="dialog" aria-label="Демо-тур для захисту">
+  <div class="tour-bar"><i id="tourBar"></i></div>
+  <div class="row"><span class="tour-num" id="tourNum"></span><b id="tourStep" class="grow"></b><span class="small muted" id="tourMin"></span><button class="icon-btn" id="tourClose" aria-label="Закрити тур">✕</button></div>
+  <p id="tourText"></p>
+  <div class="tour-dots" id="tourDots" title="Перейти до кроку"></div>
+  <div class="row"><button class="btn small" id="tourPrev">← Назад</button><button class="btn small" id="tourAuto" title="Авторежим (клавіша A)">Авто</button><span class="grow"></span><span class="small muted tour-keys">← → Пробіл · Esc</span><button class="btn primary small" id="tourNext">Далі →</button></div>
+</div>
 
 <main class="layout">
   <section class="viewer" id="viewer" aria-label="3D-карта корпусу">
@@ -147,6 +156,7 @@
 <script src="js/core/schedule-import.js"></script>
 <script src="js/data/building.js"></script>
 <script src="js/data/territory.js"></script>
+<script src="js/data/models.js"></script>
 <script src="js/data/devices-i3.js"></script>
 <script src="js/core/uni-events.js"></script>
 <script src="js/core/schedule.js"></script>
@@ -177,5 +187,6 @@
 <script src="js/ui/budget-tab.js"></script>
 <script src="js/tools/docx.js"></script>
 <script src="js/tools/wiring-doc.js"></script>
+<script src="js/ui/demo-tour.js"></script>
 </body>
 </html>

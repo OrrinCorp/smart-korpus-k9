@@ -10,7 +10,11 @@ SK.budget = (function () {
   var REG = SK.devicesI3, NP = SK.netplan;
 
   var SRC = {
-    inbio: 'https://aio.lv/en/product--zkteco-inbio460--4462266',
+    atlas: 'https://www.uhs-hardware.com/products/zkteco-atlas460-full-biometric-access-control-panel-with-poe-board-only-4-door',
+    fr1500s: 'https://smartcitymall.africa/product/fr1500s-fingerprint-reader/',
+    lcm60: 'https://ie.rs-online.com/web/p/led-drivers/7717724',
+    qb55c: 'https://www.dateks.lv/en/cenas/lielformata-displeji/1038729-samsung-qb55c',
+    vs133: 'https://resource.milesight.com/milesight/iot/document/vs133-p-datasheet-en.pdf',
     lock: 'https://rozetka.com.ua/tyto_ds264194/p223368649/',
     board: 'https://aio.lv/en/product--hikvision-ds-d5b75rbel--12064476',
     vs121: 'https://store.mcci.com/collections/all/products/ai-workplace-occupancy-sensor-vs121-p',
@@ -49,16 +53,16 @@ SK.budget = (function () {
     vape:      ['sens', 'Детектор диму / вейпу HALO Smart Sensor 3C', 713.99, 'usd', 'halo'],
     counter:   ['sens', 'Лічильник людей Milesight VS121-P (PoE)', 346, 'usd', 'vs121'],
     counterDoor: ['sens', 'Лічильник проходів Milesight VS133-P (ToF, PoE)', 550, 'usd', null],
-    light:     ['room', 'Диммований драйвер 0–10 В для групи LED-світла', 2500, 'uah', null],
+    light:     ['room', 'LED-драйвер 0–10 В для групи світла', 63.95, 'eur', 'lcm60'],
     hvac:      ['room', 'Інтерфейс керування фанкойлом / припливом (0–10 В)', 1500, 'uah', null],
-    blinds:    ['room', 'Електропривод жалюзі Somfy (комплект)', 193.49, 'eur', 'somfy'],
+    blinds:    ['room', 'Електропривод жалюзі (комплект)', 193.49, 'eur', 'somfy'],
     sockets:   ['room', 'Керована розеткова група (контактор, автомат)', 1800, 'uah', null],
     exhaust:   ['room', 'Витяжний вентилятор кімнати для куріння (0–10 В)', 5000, 'uah', null],
-    finger:    ['acc', 'Біометричний зчитувач ZKTeco FR1200 (OSDP)', 4500, 'uah', null],
+    finger:    ['acc', 'Біометричний зчитувач ZKTeco FR1500S (OSDP)', 89.92, 'usd', 'fr1500s'],
     turnstile: ['acc', 'Турнікет-трипод із зчитувачем', 120000, 'uah', null],
     accsrv:    ['acc', 'Сервер доступу (біометрія)', 60000, 'uah', null],
-    board:     ['edu', 'Інтерактивна панель Hikvision 75″ (онлайн-дошка)', 1705.99, 'eur', 'board'],
-    signage:   ['edu', 'Інфотабло розкладу (дисплей 43″ + плеєр)', 25000, 'uah', null],
+    board:     ['edu', 'Інтерактивна панель 75″ (онлайн-дошка)', 1705.99, 'eur', 'board'],
+    signage:   ['edu', 'Інфотабло розкладу 55″ (плеєр вбудований)', 693.32, 'eur', 'qb55c'],
     server:    ['srv', 'Сервер «Розумного корпусу» + MQTT-брокер', 180000, 'uah', null],
     console:   ['srv', 'Робоче місце диспетчера (2 × 55″ + ПК)', 150000, 'uah', null],
     gen:       ['pwr', 'ДГУ 60 кВА в кожусі з автозапуском (Aksa APD-75A)', 2492600, 'uah', 'gen'],
@@ -79,6 +83,13 @@ SK.budget = (function () {
     pwr: 'Резервне живлення', terr: 'Територія', cable: 'Кабелі й оптика (за трасами)'
   };
 
+  /* Назва позиції + модель з єдиного реєстру (без повтору, якщо модель уже в назві) */
+  function modelName(name, k) {
+    var o = SK.models.of(k), m = o && o.m; if (!m || o.ex) return name;
+    if (k === 'finger') return name;                       // замок — окремою позицією (Tyto LM-280-LED)
+    var base = name.replace(/\s*\([^)]*\)\s*$/, '');
+    return name.indexOf(m) >= 0 ? name : base + ' — ' + m;
+  }
   function capex() {
     var p = NP.params(), c = NP.counts(), items = [];
     function add(g, name, q, v, cur, src, unit) {
@@ -87,8 +98,8 @@ SK.budget = (function () {
       items.push({ g: g, name: name, q: q, unit: unit || 'шт.', u: u, sum: q * u, how: how(v, cur) + (unit === 'м' ? '/м' : ''), src: src ? SRC[src] : null, est: !src });
     }
     Object.keys(CTRL).forEach(function (m) { add('auto', 'Контролер i3 Engineering ' + m, c.models[m] || 0, CTRL[m], 'uah', null); });
-    Object.keys(KIND).forEach(function (k) { var x = KIND[k]; add(x[0], x[1], c.kind[k] || 0, x[2], x[3], x[4]); });
-    add('acc', 'Контролер доступу ZKTeco InBio460 (4 двері)', c.accCtl, 254.99, 'eur', 'inbio');
+    Object.keys(KIND).forEach(function (k) { var x = KIND[k]; add(x[0], modelName(x[1], k), c.kind[k] || 0, x[2], x[3], x[4]); });
+    add('acc', 'Контролер доступу ZKTeco Atlas-460 (4 двері, 8 зчитувачів OSDP)', c.accCtl, 794.44, 'usd', 'atlas');
     add('acc', 'Електромагнітний замок 280 кг (Tyto LM-280-LED)', SK.security.doors.filter(function (d) { return d.id !== 'D-MAIN'; }).length, 845, 'uah', 'lock');
     /* мережа, відео, UTP і OM3 — з кошторису мережі (SK.netplan), щоб не дублювати */
     NP.cost().items.forEach(function (x) {

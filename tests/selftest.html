@@ -23,6 +23,7 @@
 <script src="../js/core/schedule-import.js"></script>
 <script src="../js/data/building.js"></script>
 <script src="../js/data/territory.js"></script>
+<script src="../js/data/models.js"></script>
 <script src="../js/data/devices-i3.js"></script>
 <script src="../js/core/uni-events.js"></script>
 <script src="../js/core/schedule.js"></script>
@@ -643,6 +644,33 @@
   t('Пристрій окремо: датчик CO₂ ≈ 0,5 Вт за паспортом', function () {
     var d = SK.devicesI3.devices.filter(function (x) { return x.kind === 'co2'; })[0], w = SK.devpower.deviceNow(d, mon);
     return Math.abs(w - 0.5) < 0.01 ? w + ' Вт' : false;
+  });
+  /* ---------- Моделі обладнання ---------- */
+  t('Єдиний реєстр моделей: кожен тип і кожен пристрій має модель', function () {
+    var M = SK.models, R = SK.devicesI3;
+    var noKind = Object.keys(R.KINDS).filter(function (k) { return !M.m(k) || R.KINDS[k].model !== M.m(k); });
+    if (noKind.length) throw new Error('типи без моделі: ' + noKind.join(', '));
+    var noDev = R.devices.filter(function (d) { return d.model !== M.m(d.kind); });
+    if (noDev.length) throw new Error('пристрої з іншою моделлю: ' + noDev.length);
+    var dupName = Object.keys(R.KINDS).filter(function (k) { return R.KINDS[k].name.indexOf(M.m(k)) >= 0; });
+    if (dupName.length) throw new Error('модель продубльована в назві типу: ' + dupName.join(', '));
+    return Object.keys(R.KINDS).length + ' типів, ' + R.devices.length + ' пристроїв';
+  });
+  t('Моделі узгоджені: кошторис, паспорт, контролер доступу, CSV', function () {
+    var M = SK.models, C = SK.budget.capex(), names = C.items.map(function (x) { return x.name; }).join(' | ');
+    ['Dahua ARD1112C', 'Belimo P-22RT', 'ZKTeco FR1500S', 'ZKTeco Atlas-460', 'Samsung QB55C', 'Mean Well LCM-60', 'Jablotron LD-12'].forEach(function (m) {
+      if (names.indexOf(m) < 0) throw new Error('у кошторисі немає ' + m);
+    });
+    if (/InBio460|FR1200|43″/.test(names)) throw new Error('старі моделі в кошторисі');
+    var ac = SK.wiring.POOLS['ZKTeco Atlas-460']; if (!ac || ac.ports.RDR !== 4) throw new Error('Atlas-460: 4 двері на контролер');
+    var fingers = SK.devicesI3.devices.filter(function (d) { return d.kind === 'finger' || d.kind === 'turnstile'; }).length;
+    var nAc = SK.netplan.counts().accCtl; if (nAc * 4 < fingers) throw new Error('контролерів доступу замало: ' + nAc);
+    if (SK.devpower.passportOf('finger').src.t.indexOf('FR1500S') < 0) throw new Error('паспорт зчитувача не FR1500S');
+    var L = SK.logs, rows = L.sensorRows({ from: new Date(mon.getTime() - 3600000), to: mon }, 15, { scope: 'room', room: 'А-205' }, ['pir'], 3);
+    if (rows[0][L.SENSOR_HEAD.indexOf('Модель')] !== M.m('pir')) throw new Error('CSV: немає моделі');
+    var dr = L.doorRows({ from: new Date(mon.getTime() - 3 * 3600000), to: mon }, { scope: 'all' }, 50, false, true);
+    if (!dr.some(function (r) { return /FR1500S/.test(r[L.DOOR_HEAD.indexOf('Обладнання дверей')]); })) throw new Error('журнал дверей без моделі зчитувача');
+    return nAc + ' × Atlas-460 на ' + fingers + ' зчитувачів';
   });
   /* ---------- Журнали ---------- */
   t('Журнал датчиків: рядки й CSV для Excel', function () {

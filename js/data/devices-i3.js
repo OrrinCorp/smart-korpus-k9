@@ -17,7 +17,7 @@ SK.devicesI3 = (function () {
     'Atom Hydrogen':      { u: '6U DIN', vendor: 'i3', role: 'Клімат: модулі 10D (0–10 В) для фанкойлів і припливних установок' },
     'Atom Argon':         { u: '6U DIN', vendor: 'i3', role: 'Безпека: релейні виходи електрозамків (DO), геркони, протікання, вейп-детектори (DI)' },
     'Atom Cobalt':        { u: '2U DIN', vendor: 'i3', role: 'Шлюз Modbus RS-485: датчики CO₂/T/RH, ДБЖ, АВР, лічильник, датчики паркування' },
-    'Контролер доступу (біометрія)': { u: 'DIN', vendor: 'сторонній', role: 'Підключення біометричних зчитувачів (RS-485/OSDP), зберігання шаблонів відбитків, логіка доступу; команда на замок — через Atom Argon' },
+    'ZKTeco Atlas-460': { u: 'DIN', vendor: 'ZKTeco', role: 'Контролер доступу на 4 двері: підключення біометричних зчитувачів (RS-485/OSDP), зберігання шаблонів відбитків, логіка доступу; команда на замок — через Atom Argon' },
     'UniFi Pro Max 24 PoE':        { u: '1U', vendor: 'Ubiquiti', role: 'PoE-комутатор L3 (16×1G + 8×2,5G PoE+/PoE++, бюджет PoE 400 Вт, 2×10G SFP+): живлення й мережа: онлайн-дошки, інфотабло, камери, точки Wi-Fi; аплінк до ядра мережі в адмін. приміщенні' }
   };
 
@@ -34,44 +34,44 @@ SK.devicesI3 = (function () {
 
   var KINDS = {
     pir:       { cat: 'sensors', ic: 'pir', emoji: '👁', name: 'PIR-датчик руху (присутність так/ні)' },
-    counter:   { cat: 'sensors', ic: 'users', emoji: '👥', name: 'Лічильник людей у зоні (Milesight VS121-P, PoE)' },
-    counterDoor: { cat: 'sensors', ic: 'users', emoji: '👥', name: 'Лічильник проходів над дверима (Milesight VS133-P ToF, PoE)' },
+    counter:   { cat: 'sensors', ic: 'users', emoji: '👥', name: 'Лічильник людей у зоні' },
+    counterDoor: { cat: 'sensors', ic: 'users', emoji: '👥', name: 'Лічильник проходів над дверима' },
     temp:      { cat: 'sensors', ic: 'thermo', emoji: '🌡', name: 'Термодатчик 1-Wire' },
-    co2:       { cat: 'sensors', ic: 'co2', emoji: '💨', name: 'Датчик CO₂/T/RH (NDIR, Modbus)' },
-    light:     { cat: 'control', ic: 'bulb', emoji: '💡', name: 'Група LED-освітлення (димована)' },
+    co2:       { cat: 'sensors', ic: 'co2', emoji: '💨', name: 'Датчик CO₂ / T / RH' },
+    light:     { cat: 'control', ic: 'bulb', emoji: '💡', name: 'Група LED-освітлення (драйвер 0–10 В)' },
     hvac:      { cat: 'control', ic: 'fan', emoji: '❄', name: 'Фанкойл / приплив (0–10 В)' },
     blinds:    { cat: 'control', ic: 'blinds', emoji: '🪟', name: 'Електропривод жалюзі' },
     sockets:   { cat: 'control', ic: 'plug', emoji: '🔌', name: 'Керована розеткова група (ПК, проєктор)' },
     board:     { cat: 'boards',  ic: 'monitor', emoji: '🖥', name: 'Інтерактивна панель (онлайн-дошка)' },
     signage:   { cat: 'boards',  ic: 'board', emoji: '📋', name: 'Інфотабло розкладу' },
-    panel:     { cat: 'boards',  ic: 'phone', emoji: '📱', name: 'Настінна панель сценаріїв (i3 Home)' },
-    finger:    { cat: 'access',  ic: 'finger', emoji: '☝', name: 'Біометричний зчитувач відбитків + електрозамок' },
+    panel:     { cat: 'boards',  ic: 'phone', emoji: '📱', name: 'Настінна панель сценаріїв' },
+    finger:    { cat: 'access',  ic: 'finger', emoji: '☝', name: 'Зчитувач відбитків + електрозамок' },
     turnstile: { cat: 'access',  ic: 'turnstile', emoji: '🚧', name: 'Турнікет з біометричним зчитувачем' },
     door:      { cat: 'safety',  ic: 'door', emoji: '🚪', name: 'Геркон дверей' },
     leak:      { cat: 'safety',  ic: 'drop', emoji: '💧', name: 'Датчик протікання' },
     vape:      { cat: 'safety',  ic: 'smoke', emoji: '🚭', name: 'Детектор диму/вейпу' },
-    camera:    { cat: 'safety',  ic: 'camera', emoji: '📷', name: 'IP-камера (концепт)' },
-    wifi:      { cat: 'infra',   ic: 'wifi', emoji: '📶', name: 'Точка доступу Wi-Fi 7 (UniFi U7 Pro, PoE+)' },
-    wifiHd:    { cat: 'infra',   ic: 'wifi', emoji: '📶', name: 'Точка доступу Wi-Fi 7 для щільних залів (UniFi U7 Pro Max, PoE+)' },
-    pcsw:      { cat: 'infra',   ic: 'network', emoji: '🔀', name: "Комутатор комп'ютерного класу (UniFi Pro Max 48, 10G до ядра)" },
-    nvr:       { cat: 'safety',  ic: 'camera', emoji: '📼', name: 'Відеореєстратор 32 кан. (Hikvision DS-7732NXI-K4)' },
-    gateway:   { cat: 'infra',   ic: 'shield', emoji: '🛡', name: 'Шлюз / міжмережевий екран (UniFi Gateway Enterprise)' },
-    modem5g:   { cat: 'infra',   ic: 'wifi', emoji: '📡', name: 'Модем 5G/4G (UniFi 5G Max, PoE)' },
+    camera:    { cat: 'safety',  ic: 'camera', emoji: '📷', name: 'IP-камера' },
+    wifi:      { cat: 'infra',   ic: 'wifi', emoji: '📶', name: 'Точка доступу Wi-Fi 7' },
+    wifiHd:    { cat: 'infra',   ic: 'wifi', emoji: '📶', name: 'Точка доступу Wi-Fi 7 для щільних залів' },
+    pcsw:      { cat: 'infra',   ic: 'network', emoji: '🔀', name: "Комутатор комп'ютерного класу" },
+    nvr:       { cat: 'safety',  ic: 'camera', emoji: '📼', name: 'Відеореєстратор 32 кан.' },
+    gateway:   { cat: 'infra',   ic: 'shield', emoji: '🛡', name: 'Шлюз / міжмережевий екран' },
+    modem5g:   { cat: 'infra',   ic: 'wifi', emoji: '📡', name: 'Резервний модем 5G/4G' },
     ont:       { cat: 'infra',   ic: 'cable', emoji: '🔌', name: 'Термінал провайдера (оптичний ввід)' },
     cabinet:   { cat: 'infra',   ic: 'cabinet', emoji: '⚡', name: 'Шафа автоматики ЩА' },
     server:    { cat: 'infra',   ic: 'server', emoji: '🗄', name: 'Сервер «Розумного корпусу» + MQTT-брокер' },
     accsrv:    { cat: 'infra',   ic: 'lock', emoji: '🔐', name: 'Сервер доступу (біометрія)' },
-    core:      { cat: 'infra',   ic: 'network', emoji: '🔀', name: 'Ядро мережі (UniFi Hi-Capacity Aggregation, 28×10G)' },
+    core:      { cat: 'infra',   ic: 'network', emoji: '🔀', name: 'Ядро мережі' },
     console:   { cat: 'infra',   ic: 'monitor', emoji: '🖥', name: 'Робоче місце диспетчера (відеостіна)' },
     upsc:      { cat: 'power',   ic: 'battery', emoji: '🔋', name: 'Центральний онлайн-ДБЖ 20 кВА' },
     upscab:    { cat: 'power',   ic: 'battery', emoji: '🔋', name: 'DIN-ДБЖ 24 В шафи ЩА' },
-    meter:     { cat: 'power',   ic: 'gauge', emoji: '📟', name: 'Облік електроенергії поверху (датчики струму)' },
+    meter:     { cat: 'power',   ic: 'gauge', emoji: '📟', name: 'Облік електроенергії поверху' },
     ats:       { cat: 'power',   ic: 'refresh', emoji: '🔁', name: 'АВР / ГРЩ' },
     gen:       { cat: 'power',   ic: 'generator', emoji: '⛽', name: 'ДГУ 60 кВА' },
     parking:   { cat: 'territory', ic: 'car', emoji: '🅿', name: 'Шлюз датчиків паркомісць' },
     bench:     { cat: 'territory', ic: 'bench', emoji: '🪑', name: 'Розумна лавка (USB, підсвітка)' },
     exhaust:   { cat: 'control', ic: 'fan', emoji: '🌀', name: 'Витяжний вентилятор кімнати для куріння (0–10 В)' },
-    pm:        { cat: 'sensors', ic: 'wind', emoji: '🌫', name: 'Датчик PM2.5 / диму (Modbus)' },
+    pm:        { cat: 'sensors', ic: 'wind', emoji: '🌫', name: 'Датчик PM2.5 / диму' },
     pole:      { cat: 'territory', ic: 'pole', emoji: '🏮', name: 'Вуличне освітлення за PIR' }
   };
 
@@ -79,6 +79,7 @@ SK.devicesI3 = (function () {
   Object.keys(KINDS).forEach(function (k) {
     var K = KINDS[k];
     K.icon = SK.icon ? SK.icon(K.ic, 'ico dev-ico') : K.emoji;
+    K.model = SK.models ? SK.models.m(k) : '';        // модель — з єдиного реєстру js/data/models.js
   });
 
   /* ---------- Шафи автоматики: по одній на поверх блоку ---------- */
@@ -135,7 +136,7 @@ SK.devicesI3 = (function () {
   var FINGER_TYPES = { admin: 1, server: 1, electric: 1, tech: 1, office: 1, security: 1, computer: 1, lab: 1, cowork: 1 };
   function add(kind, o) {
     var k = KINDS[kind];
-    var d = { id: o.id, kind: kind, cat: k.cat, name: k.name, room: o.room || null, block: o.block, floor: o.floor,
+    var d = { id: o.id, kind: kind, cat: k.cat, name: k.name, model: k.model, room: o.room || null, block: o.block, floor: o.floor,
       x: o.x, y: o.y, z: o.z, zone: o.zone || null, label: o.label || null };
     d.topic = 'chnu/k9/' + d.block + '/' + d.floor + '/' + (d.room || d.zone || 'common') + '/' + kind + '/' + d.id.split('-').pop();
     var cab = cabinetFor(d); d.cabinet = cab ? cab.id : null;

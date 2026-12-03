@@ -51,8 +51,8 @@ SK.logs = (function () {
     temp: { name: 'Температура (1-Wire)', params: [['Температура', '°C', 'temp', 1]] },
     co2:  { name: 'CO₂ / температура / вологість', params: [['CO₂', 'ppm', 'co2', 0], ['Температура', '°C', 'temp', 1], ['Вологість', '%', 'hum', 0]] },
     pir:  { name: 'Рух (PIR)', params: [['Рух', 'так/ні', 'presence', 0]] },
-    counter: { name: 'Лічильник людей у зоні (VS121-P)', params: [['Людей у зоні', 'осіб', 'peopleZone', 0], ['Людей в аудиторії', 'осіб', 'people', 0]] },
-    counterDoor: { name: 'Лічильник проходів (VS133-P)', params: [['Людей в аудиторії', 'осіб', 'people', 0]] },
+    counter: { name: 'Лічильник людей у зоні', params: [['Людей у зоні', 'осіб', 'peopleZone', 0], ['Людей в аудиторії', 'осіб', 'people', 0]] },
+    counterDoor: { name: 'Лічильник проходів', params: [['Людей в аудиторії', 'осіб', 'people', 0]] },
     pm:   { name: 'PM2.5 / дим', params: [['PM2.5', 'мкг/м³', 'pm25', 0]] },
     leak: { name: 'Протікання', params: [['Протікання', 'так/ні', 'leak', 0]] },
     door: { name: 'Двері (геркон)', params: [['Двері', 'відчинено/зачинено', 'door', 0]] }
@@ -65,7 +65,7 @@ SK.logs = (function () {
     sensorDevices(f, kinds).forEach(function (d) { c += SENSOR_TYPES[d.kind].params.length; });
     return n * c;
   }
-  var SENSOR_HEAD = ['Дата', 'Час', 'Пристрій (ID)', 'Тип датчика', 'Приміщення', 'Назва приміщення', 'Блок', 'Поверх', 'Показник', 'Значення', 'Одиниця', 'Стан'];
+  var SENSOR_HEAD = ['Дата', 'Час', 'Пристрій (ID)', 'Тип датчика', 'Модель', 'Приміщення', 'Назва приміщення', 'Блок', 'Поверх', 'Показник', 'Значення', 'Одиниця', 'Стан'];
   /* Генерує рядки; newestFirst — для попереднього перегляду */
   function sensorRows(per, step, f, kinds, limit, newestFirst) {
     var devs = sensorDevices(f, kinds), rows = [], t0 = per.from.getTime(), t1 = per.to.getTime(), ms = step * 60000;
@@ -93,7 +93,7 @@ SK.logs = (function () {
               else if (p[2] === 'door') val = doorOpenAt(d.room, times[i]) ? 'відчинено' : 'зачинено';
               else val = num(v[p[2]] + (k && d.kind === 'co2' && p[2] === 'temp' ? 0.1 : 0), p[3]);
             }
-            rows.push([dS, tS, d.id, SENSOR_TYPES[d.kind].name, d.room || '', roomName(d.room), blockName(d.block), d.block === 'T' ? '' : d.floor, p[0], val, p[1], bad ? 'несправність' : 'норма']);
+            rows.push([dS, tS, d.id, SENSOR_TYPES[d.kind].name, SK.models.m(d), d.room || '', roomName(d.room), blockName(d.block), d.block === 'T' ? '' : d.floor, p[0], val, p[1], bad ? 'несправність' : 'норма']);
           });
         });
       });
@@ -182,7 +182,7 @@ SK.logs = (function () {
     return doorDay(door, new Date(t)).some(function (e) { return e.dur && t >= e.t && t < e.t + e.dur * 1000; });
   }
 
-  var DOOR_HEAD = ['Дата', 'Час', 'Двері', 'Приміщення', 'Блок', 'Поверх', 'Зона доступу', 'Подія', 'Спосіб', 'Користувач', 'Результат', 'Причина', 'Відчинено, с', 'Примітка', 'Джерело'];
+  var DOOR_HEAD = ['Дата', 'Час', 'Двері', 'Приміщення', 'Блок', 'Поверх', 'Зона доступу', 'Подія', 'Спосіб', 'Користувач', 'Результат', 'Причина', 'Відчинено, с', 'Примітка', 'Джерело', 'Обладнання дверей'];
   /* maskUsers — для ролі без права бачити біометричні журнали (знеособлення) */
   function doorRows(per, f, limit, newestFirst, maskUsers) {
     var rows = [], now = SK.store.clock.now().getTime();
@@ -195,7 +195,7 @@ SK.logs = (function () {
           var evName = e.user ? (e.ok ? (o.turnstile ? 'Прохід через турнікет' : 'Вхід за відбитком') : 'Відмова доступу') : o.reed ? 'Відчинено' : 'Прохід';
           rows.push({ t: e.t, r: [fDate(at), fTime(at, true), o.name, o.room || '', blockName(o.block), o.turnstile ? '' : o.floor, o.zone ? (SEC.ZONES[o.zone] || o.zone) : '—', evName, e.via,
             e.user ? (maskUsers && e.user !== 'невідомий' ? e.user.slice(0, 3) + '•••' : e.user) : '', e.user ? (e.ok ? 'дозволено' : 'відмова') : '', e.reason && !e.ok ? e.reason : '',
-            e.dur != null ? e.dur : '', long ? 'тримали відчиненими понад 60 с' : '', 'симуляція за розкладом'] });
+            e.dur != null ? e.dur : '', long ? 'тримали відчиненими понад 60 с' : '', 'симуляція за розкладом', doorKit(o)] });
         });
       });
     }
@@ -206,10 +206,18 @@ SK.logs = (function () {
       if (!inScope({ id: o.id, room: o.room, block: o.block, floor: o.floor }, f)) return;
       var at = new Date(a.ts);
       rows.push({ t: a.ts, r: [fDate(at), fTime(at, true), o.name, o.room || '', o.block ? blockName(o.block) : '', o.floor, o.zone ? SEC.ZONES[o.zone] : '', a.ok ? 'Вхід за відбитком' : 'Відмова доступу', 'відбиток',
-        maskUsers && a.user !== 'невідомий' ? String(a.user).slice(0, 3) + '•••' : a.user, a.ok ? 'дозволено' : 'відмова', a.ok ? '' : a.reason, '', '', 'дія в системі'] });
+        maskUsers && a.user !== 'невідомий' ? String(a.user).slice(0, 3) + '•••' : a.user, a.ok ? 'дозволено' : 'відмова', a.ok ? '' : a.reason, '', '', 'дія в системі', doorKit(o)] });
     });
     rows.sort(function (a, b) { return newestFirst ? b.t - a.t : a.t - b.t; });
     return rows.slice(0, limit).map(function (x) { return x.r; });
+  }
+  /* Обладнання дверей для журналу: зчитувач + замок, турнікет або лише геркон */
+  function doorKit(o) {
+    var M = SK.models, k = [];
+    if (o.turnstile) return M.m('turnstile');
+    if (o.reader) k.push(M.m('finger'));
+    if (o.reed) k.push(M.m('door'));
+    return k.join(' · ');
   }
   function doorSummary(per, f) {
     var s = { opens: 0, granted: 0, denied: 0, long: 0, turnstile: 0 };
