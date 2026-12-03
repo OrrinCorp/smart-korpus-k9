@@ -282,7 +282,7 @@ SK.RoomView = (function () {
 
   function buildDevices(g, cg, now) {
     lightMeshes = []; pickables = [];
-    var devs = REG.roomDevices(r), jb = W.jbox(r.id);
+    var devs = REG.roomDevices(r), jb = W.jbox(r.id), mdlN = 0;
     devs.forEach(function (d) {
       var p = L(d.x, d.y, d.z), k = REG.KINDS[d.kind], col = REG.CATS[k.cat].color, body;
       if (d.kind === 'light') { body = box(g, 1.2, 0.05, 0.6, new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x000000 }), p.x, H - 0.06, p.z); lightMeshes.push({ m: body, d: d }); }
@@ -292,6 +292,8 @@ SK.RoomView = (function () {
       body.userData.dev = d; pickables.push(body);
       var s = new THREE.Sprite(devTex(d.kind, SK.devices.state(d, now).status)); s.scale.set(0.42, 0.42, 1);
       s.position.set(p.x, Math.min(H + 0.25, p.y + 0.35), p.z); s.userData.dev = d; s.renderOrder = 15; g.add(s); pickables.push(s);
+      /* Підпис моделі над пристроєм (з єдиного реєстру SK.models) */
+      if (d.model) { var ml = label(d.model, 34); ml.scale.set(1.9, 0.36, 1); ml.position.set(p.x, s.position.y + 0.42 + (mdlN++ % 2) * 0.36, p.z); ml.userData.mdl = true; g.add(ml); }
       /* Кабель: пристрій → під стелю → розподільча коробка */
       if (jb && d.conn && d.conn.length && d.conn[0].type !== 'WIFI') {
         var J = L(jb.x, jb.y, jb.z), c = W.BUS[d.conn[0].type].color, yC = H - 0.15 - (pickables.length % 5) * 0.03;

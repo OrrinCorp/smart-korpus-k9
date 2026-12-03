@@ -19,8 +19,14 @@ SK.dashboard = (function () {
       colorFor: function (r) { return CM[ui.colorMode].color(r, now()); },
       alarmFor: function (r) { return role() !== 'guest' && !!SEC.roomAlarm(r.id); },   // гість не бачить тривог
       tipFor: tipFor,
-      onSelect: function (r) { if (r && ui.tab === 'control') SK.adminTabs.setCtlRoom(r.id); ui.room = r ? r.id : null; if (r) { ui.device = null; viewer && viewer.selectDevice(null); } renderRoomCard(); },
+      onSelect: function (r, fromUser) {
+        if (r && ui.tab === 'control') SK.adminTabs.setCtlRoom(r.id);
+        ui.room = r ? r.id : null; if (r) { ui.device = null; viewer && viewer.selectDevice(null); }
+        if (fromUser && viewer) roomFocus(r);          // один клік — лише це приміщення і його пристрої
+        renderRoomCard();
+      },
       deviceState: function (d) { return DS.state(d, now()); },
+      cardInset: function () { return SK.phone && SK.phone.active() ? 0 : Math.min(340, ($('#roomCard') || {}).offsetWidth || 320) + 12; },
       deviceTip: function (d) {
         var s = DS.state(d, now());
         return DEV.KINDS[d.kind].icon + ' <b>' + esc(d.name) + '</b>' + (d.model ? '<br><span class="mdl">' + esc(d.model) + '</span>' : '') + '<br>' + esc(d.room || d.label || '') + (s.value ? ' · ' + esc(s.value) : '') +
@@ -61,7 +67,7 @@ SK.dashboard = (function () {
     cm.addEventListener('change', function () { ui.colorMode = cm.value; viewer.refresh(); renderLegend(); });
     $('#homeBtn').addEventListener('click', function () {
       if (viewer.isPlan()) { viewer.setPlan(false); $('#planBtn').classList.remove('on'); $('#view3d').classList.add('on'); }
-      if (viewer.getIsolated()) viewer.isolate(null);
+      if (viewer.getIsolated()) unfocusRoom();
       if (viewer.hasFocus()) { viewer.setFocus(null); SK.adminTabs.clearFocus(); if (ui.tab === 'wiring') renderPanel(); }
       setFloorBtn(''); viewer.setFloor(null, true); viewer.home();
     });
@@ -245,6 +251,20 @@ SK.dashboard = (function () {
   /* Категорії пристроїв на карті: гість — не бачить, відповідальна особа — без мережі/живлення */
   var CAT_ROLES = { guest: [], responsible: ['sensors', 'control', 'boards', 'access', 'safety', 'territory'], admin: null };
   function tabAllowed(t) { return (TAB_ROLES[t] || ADM).indexOf(role()) >= 0; }
+  /* Один клік по приміщенню на карті: решта стає прозорою, показуються пристрої цього приміщення
+     (з моделями). Клік повз приміщення або «Показати все» в картці — повертає попередній вигляд. */
+  function roomFocus(r) {
+    if (viewer.hasFocus && viewer.hasFocus()) return;          // «Комутація»: там свій режим виділення
+    if (r) {
+      if (!('devCatsBefore' in ui)) ui.devCatsBefore = ui.devCats;
+      viewer.isolate(r.id); setFloorBtn(r.floor);
+      var cats = allowedCats(); if (cats.length) setDevCats(cats, true);
+    } else if (viewer.getIsolated()) unfocusRoom();
+  }
+  function unfocusRoom() {
+    viewer.isolate(null);
+    if ('devCatsBefore' in ui) { setDevCats(ui.devCatsBefore, true); delete ui.devCatsBefore; }
+  }
   function allowedCats() { var c = CAT_ROLES[role()]; return c === null ? Object.keys(DEV.CATS) : c; }
   function applyRole() {
     var r = role();
@@ -457,10 +477,10 @@ SK.dashboard = (function () {
       var dl = e.target.closest('[data-dev]');
       if (dl) { e.preventDefault(); ui.pendingBack = r.id; showDevice(DEV.device(dl.dataset.dev)); return; }
       var b = e.target.closest('button'); if (!b || b.disabled) return;
-      if (b.dataset.act === 'close') { viewer.select(null); viewer.clearRoute(); if (viewer.getIsolated()) { viewer.isolate(null); setFloorBtn(''); viewer.setFloor(null); } }
+      if (b.dataset.act === 'close') { viewer.select(null); viewer.clearRoute(); if (viewer.getIsolated()) { unfocusRoom(); setFloorBtn(''); viewer.setFloor(null); } }
       if (b.dataset.act === 'focus') viewer.focusRoom(r.id);
       if (b.dataset.act === 'model') SK.RoomView.open(r.id);
-      if (b.dataset.act === 'iso') { var on = viewer.getIsolated() !== r.id; viewer.isolate(on ? r.id : null); setFloorBtn(on ? r.floor : ''); if (!on) viewer.setFloor(null); renderRoomCard(); }
+      if (b.dataset.act === 'iso') { var on = viewer.getIsolated() !== r.id; if (on) roomFocus(r); else { unfocusRoom(); setFloorBtn(''); viewer.setFloor(null); } renderRoomCard(); }
       if (b.dataset.act === 'route') { viewer.route(r.id); viewer.focusRoom(r.id); }
       if (b.dataset.act === 'energy') showEnergy({ room: r.id });
       if (b.dataset.act === 'log') showLogs({ kind: 'sensors', room: r.id });
@@ -811,8 +831,7 @@ SK.dashboard = (function () {
     if (!G) h += '<h3>Світло без людей: ' + wasted.length + '</h3><div class="small muted">' + (wasted.length ? wasted.map(function (x) { return x.r.id + (x.v.hold ? ' (затримка)' : ''); }).join(', ') : 'Немає — автоматика працює.') + '</div>';
     /* Кімнати для куріння — на кожному поверсі обох блоків */
     var sr = DS.smokingRooms(n);
-    h += '<h3>Кімнати для куріння (' + sr.length + ')</h3>' + (G ? '<div class="small muted" style="margin-bottom:6px">Куріння в корпусі дозволене лише в позначених кімнатах на кожному поверсі.</div>' : '<div class="note" style="border-left-color:var(--warn)"><b>Потребує погодження.</b> Ст. 13 Закону України № 2899-IV ' +
-      'забороняє куріння в приміщеннях закладів освіти; облаштування кімнат для куріння в корпусі потрібно погодити з адміністрацією ЧНУ та юристом. ' +
+    h += '<h3>Кімнати для куріння (' + sr.length + ')</h3>' + (G ? '<div class="small muted" style="margin-bottom:6px">Куріння в корпусі дозволене лише в позначених кімнатах на кожному поверсі.</div>' : '<div class="note">Куріння в корпусі — лише в позначених кімнатах на кожному поверсі. ' +
       'Технічно: окрема витяжка з розрідженням, двері з доводчиком, датчик PM2.5, PIR, детектори вейпу в санвузлах і на сходах (там куріння заборонене).</div>') +
       '<div class="tw"><table class="t"><thead><tr><th>Кімната</th><th>Люди</th><th>PM2.5</th><th>Витяжка</th>' + (G ? '' : '<th>Двері</th>') + '</tr></thead><tbody>' + sr.map(function (x) {
         return '<tr class="click" data-room="' + x.room.id + '"><td><b>' + x.room.id + '</b><div class="small muted">' + esc(B.blockById(x.room.block).name) + ', поверх ' + x.room.floor + '</div></td>' +
@@ -1269,7 +1288,7 @@ SK.dashboard = (function () {
 
   return { showEnergy: showEnergy, showLogs: showLogs, kpi: kpi, sel: sel, metric: metric, lockedNote: lockedNote, bindRoomRows: bindRoomRows, showDevice: showDevice, setDevCats: setDevCats, openDevice: openDevice, forgetDetails: forgetDetails, renderCard: renderRoomCard,
     setFloorBtn: setFloorBtn, renderPanel: renderPanel, now: now, eventsTable: eventsTable,
-    init: init, setTab: setTab, get viewer() { return viewer; }, ui: ui, setSimTime: setSimTime, setColorMode: function (m) {
+    init: init, setTab: setTab, roomFocus: roomFocus, unfocusRoom: function () { if (viewer.getIsolated() || 'devCatsBefore' in ui) unfocusRoom(); }, get viewer() { return viewer; }, ui: ui, setSimTime: setSimTime, setColorMode: function (m) {
     ui.colorMode = m; $('#colorMode').value = m; viewer.refresh(); renderLegend();
   } };
 })();

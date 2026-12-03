@@ -35,7 +35,7 @@ SK.tour = (function () {
     if (made.net) { SK.netlink.set('normal'); made.net = false; }
     if (made.power) { SK.power.restore(); made.power = false; }
     if (made.faults) { SK.faults.resetAll(); made.faults = false; }
-    D().openDevice(null); D().viewer.setFocus(null); D().viewer.select(null);
+    D().unfocusRoom(); D().openDevice(null); D().viewer.setFocus(null); D().viewer.select(null);
     D().setDevCats(null);
   }
 
